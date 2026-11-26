@@ -42,12 +42,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3462ce6d5dd502743b36d38daa3e160a, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.ClinicShopItem
   itemId: generator-lv5
   displayName: Generator Lv5
-  description: Produces electricity while its wiring is intact.
-  price: 0
+  description: + 55 Electric Power per day
+  price: 500
   icon: {fileID: 21300000, guid: cc1c3ed37b0f431597d9314b68b53efc, type: 3}
   poster: {fileID: 0}
   posterOffset: {x: 0, y: 0}
