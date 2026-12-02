@@ -39,6 +39,24 @@ namespace DoctorHelp
         Task<INeighborhoodView> LoadNeighborhoodAsync(string destination, CancellationToken cancellation);
         // Loads Endday_Cutscene and plays it to black. False when it could not play (the day still goes on).
         Task<bool> PlayDayEndCutsceneAsync(DayTreatmentResult result, CancellationToken cancellation);
+        // Loads the DiningRoom scene and binds its Dinner view.
+        Task<IDinnerView> LoadDinnerAsync(CancellationToken cancellation);
+    }
+
+    // The interactive evening (DiningRoom). The view owns meals/shop; the flow only listens for End day.
+    public interface IDinnerView
+    {
+        event Action EndDayRequested;
+        void ShowDinner(int day);
+        // Locks End day while it is being processed; false re-enables it (e.g. after a failed save).
+        void SetEndDayBusy(bool busy);
+        void ShowEndDayError(string message);
+        // Capture the selected meals before the checkpoint clears the saved evening.
+        void CaptureEndDayMeal();
+        Task PresentEndDayAsync(CancellationToken token);
+        Task RevealSceneAsync(CancellationToken token);
+        Task FadeToBlackAsync(CancellationToken token);
+        void HideAll();
     }
 
     public interface INeighborhoodView
@@ -49,8 +67,10 @@ namespace DoctorHelp
     public interface IDayProfile
     {
         int CurrentDay { get; }
-        bool CompleteDay(int incorrectPatients, int goldDelta, float? dailyRating, bool hadConsultations, int goldEarned,
-            int patientsExamined);
+        // A Dinner checkpoint of the current day is waiting for End day (also after a restart).
+        bool HasPendingDinner { get; }
+        bool TryBeginDinner(PendingDaySettlement settlement, out string error);
+        DayEndOutcome TryEndDay(out int completedDay, out string error);
     }
 
     public interface IPatientService { void EnsurePatient(); }
@@ -70,28 +90,21 @@ namespace DoctorHelp
         void ShowClientLimitReached(int secondsLeft);
     }
 
-    // One checkpoint per completed day, even when results entry is retried after a scene failure.
-    public sealed class DayCompletionService
+    // The clinic session's result, evaluated once per day for presentation (cutscene/report) and for the pending
+    // settlement saved at Dinner entry. It never changes the profile: day completion happens only at End day.
+    public sealed class DayResultSnapshotService
     {
-        private readonly IDayProfile profile;
-        private int? completedDay;
         private readonly Func<int, DayTreatmentResult> evaluate;
-        private DayTreatmentResult completedResult;
-        public DayTreatmentResult LatestResult => completedResult;
-        public DayCompletionService(IDayProfile profile, Func<int, DayTreatmentResult> evaluate)
-        { this.profile = profile; this.evaluate = evaluate; }
-        public DayTreatmentResult Complete(int day)
+        public DayTreatmentResult LatestResult { get; private set; }
+        public DayResultSnapshotService(Func<int, DayTreatmentResult> evaluate) => this.evaluate = evaluate;
+        public DayTreatmentResult Snapshot(int day)
         {
-            if (completedDay == day) return completedResult;
-            if (profile.CurrentDay != day) throw new InvalidOperationException("Unexpected day when creating checkpoint.");
-            var result = evaluate(day); // History still exists until the checkpoint succeeds.
-            if (!profile.CompleteDay(result.IncorrectPatients, result.NetGold, result.DailyRating,
-                result.HasCompletedConsultations, result.TotalEarn, result.CorrectPatients + result.IncorrectPatients))
-                throw new InvalidOperationException("Không thể lưu cuối ngày. Bấm Thử lại.");
-            completedResult = result;
-            completedDay = day;
-            return completedResult;
+            if (LatestResult != null && LatestResult.Day == day) return LatestResult;
+            var result = evaluate(day) ?? throw new InvalidOperationException("Could not evaluate the day.");
+            if (result.Day != day) throw new InvalidOperationException("Unexpected day in the day result.");
+            return LatestResult = result;
         }
+        public DayTreatmentResult ResultFor(int day) => LatestResult != null && LatestResult.Day == day ? LatestResult : null;
     }
 
     public sealed class PreparationState : IDayFlowState
@@ -328,7 +341,7 @@ namespace DoctorHelp
         private readonly Func<int> signLevel;
         private readonly Func<float> rating;
         private readonly Action clientLimitReached;
-        private const int ClientLimitCountdownSeconds = 15;
+        private const int ClientLimitCountdownSeconds = 10; // 2026-12-01, was 15.
         private readonly Action endDay;
         private IDayFlowView view;
         public PatientDepartureState(IDaySceneService scenes, IDayProfile profile, IAnimatedPatientService patients,
@@ -377,38 +390,134 @@ namespace DoctorHelp
         }
     }
 
+    // End of the clinic session: presentation only. Freezes the session result (patients, earnings, passive gold
+    // and play time are taken now), plays the win/fail cutscene when there is one and shows the report. Nothing
+    // is settled and no ad is shown here; the flow then moves to Dinner of the same day.
     public sealed class DayResultsState : IDayFlowState
     {
         public DayStep Id => DayStep.DayResults;
         private readonly IDaySceneService scenes;
         private readonly IDayProfile profile;
-        private readonly DayCompletionService completion;
-        private readonly IDayEndAdvertisement advertisement;
+        private readonly DayResultSnapshotService snapshots;
         private IDayFlowView view;
-        private int? closingDay;
         // A retry after the cutscene (e.g. Home failed to load) does not replay it.
-        private bool cutsceneShown;
-        public DayResultsState(IDaySceneService scenes, IDayProfile profile, DayCompletionService completion,
-            IDayEndAdvertisement advertisement = null)
-        { this.scenes = scenes; this.profile = profile; this.completion = completion; this.advertisement = advertisement; }
+        private int? cutsceneShownDay;
+        public DayResultsState(IDaySceneService scenes, IDayProfile profile, DayResultSnapshotService snapshots)
+        { this.scenes = scenes; this.profile = profile; this.snapshots = snapshots; }
         public async Task EnterAsync(CancellationToken token)
         {
-            if (!closingDay.HasValue) closingDay = profile.CurrentDay;
+            int day = profile.CurrentDay;
             if (scenes.CurrentView != null) await scenes.CurrentView.FadeToBlackAsync(token);
-            var result = completion.Complete(closingDay.Value);
-            // Days with consultations show the in-game cutscene; a day without patients goes straight to Home.
-            if (result.HasCompletedConsultations && !cutsceneShown)
-                cutsceneShown = await scenes.PlayDayEndCutsceneAsync(result, token);
+            var result = snapshots.Snapshot(day);
+            // Days with someone cured, jailed or dead show the in-game cutscene; a day without patients, or where
+            // every patient ran out of patience and left, goes straight to Home and the report.
+            bool cutsceneShown = cutsceneShownDay == day;
+            if (result.HasCutscenePatients && !cutsceneShown && await scenes.PlayDayEndCutsceneAsync(result, token))
+            {
+                cutsceneShownDay = day;
+                cutsceneShown = true;
+            }
             await scenes.LoadNeighborhoodAsync(nameof(GameScene.Player_Home), token);
             view = scenes.CurrentView;
             await view.PresentResultsAsync(result, cutsceneShown, token);
-            UnityEngine.Debug.Log($"[Test Ads] Day {result.Day}: presentation completed; ad service present={advertisement != null}.");
-            if (advertisement != null) await advertisement.ShowAfterResultsAsync(result.Day, token);
-            closingDay = null;
-            cutsceneShown = false;
         }
         public void Exit()
         { if (view == null) return; view.HideAll(); view = null; }
     }
-}
 
+    // The evening of day N in DiningRoom. Entering checkpoints the profile with day N's pending settlement (still
+    // day N, nothing settled) before anything is interactive; a saved evening is resumed as is. End day is the
+    // only official end of the day: it settles day N once, starts N+1, then shows the end-of-day ad and moves on
+    // to Preparation. A failed save keeps the evening for a retry; a failed scene load after a successful save
+    // only retries the transition.
+    public sealed class DinnerState : IDayFlowState
+    {
+        public DayStep Id => DayStep.Dinner;
+        private readonly IDaySceneService scenes;
+        private readonly IDayProfile profile;
+        private readonly DayResultSnapshotService snapshots;
+        private readonly IDayEndAdvertisement advertisement;
+        private readonly Action advance;
+        private IDinnerView view;
+        private CancellationToken lifetime;
+        private bool ending;
+        // Set after a successful End day: a re-entry (retry) never ends the next day by itself.
+        private int? completedDay;
+        public DinnerState(IDaySceneService scenes, IDayProfile profile, DayResultSnapshotService snapshots,
+            Action advance, IDayEndAdvertisement advertisement = null)
+        {
+            this.scenes = scenes; this.profile = profile; this.snapshots = snapshots;
+            this.advance = advance; this.advertisement = advertisement;
+        }
+        public async Task EnterAsync(CancellationToken token)
+        {
+            lifetime = token;
+            ending = false;
+            completedDay = null;
+            if (!profile.HasPendingDinner)
+            {
+                var result = snapshots.ResultFor(profile.CurrentDay) ??
+                    throw new InvalidOperationException("The day result is missing; Dinner cannot start.");
+                if (!profile.TryBeginDinner(PendingDaySettlement.From(result), out var error))
+                    throw new InvalidOperationException(error);
+            }
+            if (scenes.CurrentView != null) await scenes.CurrentView.FadeToBlackAsync(token);
+            view = await scenes.LoadDinnerAsync(token);
+            view.EndDayRequested += EndDay;
+            view.ShowDinner(profile.CurrentDay);
+            await view.RevealSceneAsync(token);
+        }
+
+        private async void EndDay()
+        {
+            if (ending || view == null || lifetime.IsCancellationRequested) return;
+            ending = true; // Double clicks and repeated events are ignored while this runs.
+            view.SetEndDayBusy(true);
+            try
+            {
+                if (!completedDay.HasValue)
+                {
+                    view.CaptureEndDayMeal();
+                    var outcome = profile.TryEndDay(out int day, out string error);
+                    if (outcome == DayEndOutcome.Failed)
+                    {
+                        view.ShowEndDayError(error);
+                        view.SetEndDayBusy(false);
+                        ending = false;
+                        return;
+                    }
+                    completedDay = outcome == DayEndOutcome.Completed ? day : profile.CurrentDay - 1;
+                }
+                await view.PresentEndDayAsync(lifetime);
+                if (advertisement != null)
+                {
+                    // Same service and placement as before, now after the End day checkpoint. A failed or missing
+                    // ad never rolls the day back.
+                    try { await advertisement.ShowAfterResultsAsync(completedDay.Value, lifetime); }
+                    catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { throw; }
+                    catch (Exception adError) { UnityEngine.Debug.LogException(adError); }
+                }
+                advance();
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                UnityEngine.Debug.LogException(error);
+                if (view != null && !(view is UnityEngine.Object component && component == null))
+                {
+                    view.ShowEndDayError("Could not continue. Tap End day to retry.");
+                    view.SetEndDayBusy(false);
+                }
+                ending = false;
+            }
+        }
+
+        public void Exit()
+        {
+            if (view == null) return;
+            view.EndDayRequested -= EndDay;
+            if (view is not UnityEngine.Object component || component != null) view.HideAll();
+            view = null;
+        }
+    }
+}

@@ -11,11 +11,11 @@ namespace DoctorHelp
         internal const string ResourcePath = "BasementDefenseSettings";
 
         [Header("Rats")]
-        [Tooltip("A rat appears at the right pipe opening every this many seconds; the first one this long after start.")]
+        [Tooltip("Only used without Resources/Rat_Director (which sets the waves): a rat every this many seconds.")]
         [SerializeField, Min(1f)] private float spawnIntervalSeconds = 25f;
         [Tooltip("Seconds an unslowed rat takes to run the whole pipe. Speed follows path length, not waypoint count.")]
         [SerializeField, Min(1f)] private float travelSeconds = 30f;
-        [Tooltip("Health of every new rat. TEMPORARY test value, not approved balance. Rats from old saves get this too.")]
+        [Tooltip("Only used without Resources/Rat_Director (each rat kind's health is set there).")]
         [SerializeField, Min(.1f)] private float ratMaxHealth = 20f;
 
         [Header("Ranged plants")]

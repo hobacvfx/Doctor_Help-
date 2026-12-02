@@ -8,7 +8,7 @@ namespace DoctorHelp
     {
         SelectTool = 4, UseTool = 5, OpenTreatment = 6, SelectMedicine = 7, GiveMedicine = 8,
         OpenDoctorBook = 9, CloseDoctorBook = 10, ReviewSymptoms = 11, ExplainStain = 12, SelectClean = 13,
-        RemoveMedicine = 14
+        RemoveMedicine = 14, ExplainXrayPower = 15, ExplainDiscoveredSymptoms = 16
     }
 
     [Serializable]

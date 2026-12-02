@@ -81,7 +81,9 @@ namespace DoctorHelp
                     _ => (angryColor, angryFace)
                 };
             }
-            int rounded = patience > 0f ? Mathf.Max(1, Mathf.FloorToInt(patience)) : 0;
+            // The number counts the real seconds left down to 0; the fill keeps showing the share left.
+            float secondsLeft = patient.PatienceSecondsLeft;
+            int rounded = secondsLeft > 0f ? Mathf.CeilToInt(secondsLeft) : 0;
             if (shownAmount != rounded)
             {
                 shownAmount = rounded;

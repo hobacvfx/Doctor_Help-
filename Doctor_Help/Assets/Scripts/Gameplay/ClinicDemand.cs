@@ -19,11 +19,12 @@ namespace DoctorHelp
         internal static float HomeGhostRatingPenalty(int ghostNumber) => GhostRatingPenalty * VisibleHomeGhosts(ghostNumber);
 
         internal const int MinDailyClients = 1;
-        internal const int MaxDailyClients = 15;
+        internal const int MaxDailyClients = 10;
         // Extra daily clients granted by each clinic-sign level. Index = sign level 0..5.
         private static readonly int[] SignClientBonus = { 0, 0, 1, 2, 3, 4 };
 
-        // Office patients one working day can admit: 1 star = 1, 5 stars = 15 (linear, rounded), plus the sign bonus.
+        // Office patients one working day can admit: 1 star = 1, 5 stars = 10 (linear, rounded; 2026-12-01, was 15),
+        // plus the sign bonus.
         internal static int DailyClientLimit(float rating, int signLevel) =>
             Mathf.FloorToInt(Mathf.Lerp(MinDailyClients, MaxDailyClients, RatingProgress(rating)) + .5f) +
             SignClientBonus[Mathf.Clamp(signLevel, 0, MaxFurnitureLevel)];

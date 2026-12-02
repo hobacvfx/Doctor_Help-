@@ -325,7 +325,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f3cf7b53af6a8e04c8fb402eb197c664, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.TutorialOverlay
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 2100000, guid: ec026f7462e44deda25c1a3ea6d1f3b7, type: 2}
   m_Color: {r: 0.01, g: 0.008, b: 0.012, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
@@ -337,7 +337,9 @@ MonoBehaviour:
   caption: {fileID: 8705501352587067172}
   instruction: {fileID: 6385318394800041547}
   reviewNext: {fileID: 9200817118000009468}
-  reviewMaskColor: {r: 0, g: 0, b: 0, a: 0.76}
+  reviewMaskColor: {r: 0, g: 0, b: 0, a: 0.9}
+  focusCornerRadius: 12
+  focusFeather: 18
   tapPeriod: 1.1
   tapTravel: 15
   tapPose:

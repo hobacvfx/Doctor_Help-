@@ -22,15 +22,18 @@ namespace DoctorHelp
         private UnityDaySceneService scenes;
         private PreparationState preparation;
         private TreatmentDecisionState treatment;
-        private DayCompletionService completion;
-        public DayTreatmentResult LatestDayResult => completion?.LatestResult;
+        private DayResultSnapshotService snapshots;
+        public DayTreatmentResult LatestDayResult => snapshots?.LatestResult;
         private IDayFlowView retryView;
+        private IDinnerView retryDinner;
         private bool initialized, resetting;
         internal bool IsEndingDayEarly { get; private set; }
         // Set when today's rating-based client limit is reached; the day then ends after a countdown.
         private bool clientLimitReached;
         // Ghosts are counted when the clinic opens, before any patient is examined.
         private float ghostRatingPenalty;
+        // The current Office patient ran out of patience and the walk-out was recorded: skip the treatment step.
+        private bool walkoutRecorded;
         private bool AcceptingPatients => !IsEndingDayEarly && !clientLimitReached && !Clock.IsClosed;
         public bool CanResetProfile => initialized && !resetting && !IsTransitioning;
 
@@ -46,7 +49,8 @@ namespace DoctorHelp
                     home.ShowFlowError("Không thể tải profile. Dữ liệu cũ được giữ nguyên. Kiểm tra Console và mở lại game.");
                     return;
                 }
-                await PresentOpeningAsync();
+                // A saved evening resumes straight into Dinner: no opening comic/naming or Preparation first.
+                if (!profile.HasPendingDinner) await PresentOpeningAsync();
                 await StartFlowAsync(profile);
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -99,12 +103,12 @@ namespace DoctorHelp
             clientLimitReached = false;
             // Explicit order; changing enum numeric values does not change the flow.
             var plan = new DayFlowPlan(DayStep.Preparation, DayStep.Examination,
-                DayStep.TreatmentDecision, DayStep.PatientDeparture, DayStep.DayResults);
+                DayStep.TreatmentDecision, DayStep.PatientDeparture, DayStep.DayResults, DayStep.Dinner);
             var patients = new PatientService(scenes, Resources.Load<NpcCatalog>("NpcCatalog"), profile);
             var examination = new ExaminationState(scenes, profile, patients, RequestAdvance, RequestEndDay,
-                () => profile.EnsureClinicDirtDay(),
+                () => { walkoutRecorded = false; profile.EnsureClinicDirtDay(); },
                 patient => profile.TryRecordRockHit(patient, out var error) ? null : error);
-            plan.SkipWhile(DayStep.Examination, DayStep.PatientDeparture, () => IsEndingDayEarly || examination.RockHitRecorded);
+            plan.SkipWhile(DayStep.Examination, DayStep.PatientDeparture, () => IsEndingDayEarly || examination.RockHitRecorded || walkoutRecorded);
             plan.RepeatWhile(DayStep.PatientDeparture, DayStep.Examination, () => AcceptingPatients);
             plan.AllowReturn(DayStep.TreatmentDecision, DayStep.Examination);
             var pills = Resources.Load<PlayerStartingProfile>("PlayerStartingProfile")?.Pills;
@@ -113,7 +117,9 @@ namespace DoctorHelp
                 reason => profile.TryReportToPolice(patients.CurrentPatient, reason, out var error) ? null : error,
                 () => profile.TryDecline(patients.CurrentPatient, out var error) ? null : error);
             preparation = new PreparationState(scenes, profile, OpenClinic);
-            completion = new DayCompletionService(profile,
+            // Evaluated once at the end of the clinic session: patients, earnings and per-minute gold are frozen
+            // here; time spent on the report or at Dinner does not change them.
+            snapshots = new DayResultSnapshotService(
                 day =>
                 {
                     var result = TreatmentEvaluator.Evaluate(day, profile.GetTreatmentSnapshot(), patients.MedicalData,
@@ -128,9 +134,11 @@ namespace DoctorHelp
                 examination, treatment,
                 new PatientDepartureState(scenes, profile, patients, RequestEndDay, Clock, () => AcceptingPatients,
                     () => profile.ClinicSignLevel, () => profile.Rating, () => clientLimitReached = true),
-                new DayResultsState(scenes, profile, completion,
-                    GetComponent<DayEndInterstitialService>()));
-            return RunAsync(() => machine.StartAsync(lifetime.Token));
+                new DayResultsState(scenes, profile, snapshots),
+                new DinnerState(scenes, profile, snapshots, AdvanceFromDinner,
+                    TryGetComponent(out DayEndInterstitialService ad) ? ad : null));
+            var initial = profile.HasPendingDinner ? DayStep.Dinner : DayStep.Preparation;
+            return RunAsync(() => machine.StartAsync(lifetime.Token, initial));
         }
 
         public async Task<string> ResetProfileAsync()
@@ -191,6 +199,12 @@ namespace DoctorHelp
             if (machine == null || machine.IsTransitioning || lifetime.IsCancellationRequested) return;
             await RunAsync(() => machine.AdvanceAsync(lifetime.Token));
         }
+        // After End day: continue to Preparation, or retry it when that transition failed earlier.
+        private void AdvanceFromDinner()
+        {
+            if (machine != null && machine.FailedStep.HasValue) RequestRetry();
+            else RequestAdvance();
+        }
         private async void RequestRetry()
         {
             if (machine == null || machine.IsTransitioning || lifetime.IsCancellationRequested) return;
@@ -212,12 +226,23 @@ namespace DoctorHelp
                 while (success && (Step == DayStep.PatientDeparture || Step == DayStep.DayResults ||
                     (Step == DayStep.Examination && IsEndingDayEarly)))
                     success = await machine.AdvanceAsync(lifetime.Token);
-                if (success && (machine.CurrentStep == DayStep.DayResults || machine.CurrentStep == DayStep.Preparation))
+                if (success && (machine.CurrentStep == DayStep.DayResults || machine.CurrentStep == DayStep.Dinner ||
+                    machine.CurrentStep == DayStep.Preparation))
                     Clock.Stop();
                 if (lifetime.IsCancellationRequested || success || machine.LastError == null) return;
                 Debug.LogException(machine.LastError);
                 retryView = scenes.CurrentView;
-                if (retryView == null) return;
+                if (retryView == null)
+                {
+                    // DiningRoom has no day-flow view: its End day button retries the failed transition.
+                    retryDinner = scenes.CurrentDinner;
+                    if (retryDinner is UnityEngine.Object dinner && dinner == null) retryDinner = null;
+                    if (retryDinner == null) return;
+                    retryDinner.EndDayRequested += RequestRetry;
+                    retryDinner.ShowEndDayError("Could not continue: " + machine.LastError.Message);
+                    retryDinner.SetEndDayBusy(false);
+                    return;
+                }
                 retryView.RetryRequested += RequestRetry;
                 retryView.ShowFlowError("Không thể chuyển bước: " + machine.LastError.Message);
             }
@@ -228,11 +253,41 @@ namespace DoctorHelp
         {
             if (retryView != null) retryView.RetryRequested -= RequestRetry;
             retryView = null;
+            if (retryDinner != null) retryDinner.EndDayRequested -= RequestRetry;
+            retryDinner = null;
         }
         // Leaving Play Mode (or quitting) disables the scene fade mid-transition; that cancellation is expected,
         // so cancel the loop first and RunAsync treats it as cancellation instead of logging a flow error.
-        private void OnEnable() => Application.quitting += CancelOnQuit;
-        private void OnDisable() => Application.quitting -= CancelOnQuit;
+        private void OnEnable()
+        {
+            Application.quitting += CancelOnQuit;
+            PatientSpawnPoint.PatienceRanOut += OnPatienceRanOut;
+        }
+        private void OnDisable()
+        {
+            Application.quitting -= CancelOnQuit;
+            PatientSpawnPoint.PatienceRanOut -= OnPatienceRanOut;
+        }
+
+        // Patience reached 0: interrupt whatever the player is doing (popups, tools, Doctor Book), record the
+        // walk-out and go straight to the departure, which plays the angry lines before the patient leaves.
+        private void OnPatienceRanOut(PatientExaminationProfile patient)
+        {
+            if (patient == null || patient.IgnoresPatienceTimeout || patient.PatienceOutHandled || machine == null || machine.IsTransitioning ||
+                machine.FailedStep.HasValue || IsEndingDayEarly || lifetime.IsCancellationRequested) return;
+            if (Step != DayStep.Examination && Step != DayStep.TreatmentDecision) return;
+            var tutorial = FirstRunTutorial.Instance;
+            if (tutorial != null && (tutorial.IsActive || tutorial.IsHauntedActive)) return; // Tutorials never walk out.
+            patient.PatienceOutHandled = true;
+            var profile = PlayerProfileService.Instance;
+            // A consultation that already has a decision (e.g. medicine just given) leaves normally.
+            if (profile == null || !profile.IsLoaded || !profile.TryRecordWalkout(patient, out var error))
+                return;
+            patient.WalkedOut = true;
+            walkoutRecorded = true;
+            scenes?.CurrentView?.HideAll();
+            RequestAdvance();
+        }
         private void CancelOnQuit()
         {
             if (!lifetime.IsCancellationRequested) lifetime.Cancel();

@@ -34,6 +34,14 @@ MonoBehaviour:
     HoldArea: {x: 0.41, y: 0.31}
     HoldAreaOffset: {x: 0, y: 0}
     HandOffset: {x: 0, y: 0}
+  - Action: 15
+    Tool: 0
+    Instruction: X-ray uses 1 energy per second while scanning.
+    Padding: 6
+    RequireWormInLens: 0
+    HoldArea: {x: 0.26, y: 0.2}
+    HoldAreaOffset: {x: 0, y: 0}
+    HandOffset: {x: 0, y: 0}
   - Action: 4
     Tool: 1
     Instruction: Tap the stethoscope to select it.
@@ -74,10 +82,17 @@ MonoBehaviour:
     HoldArea: {x: 0.26, y: 0.2}
     HoldAreaOffset: {x: 0, y: 0}
     HandOffset: {x: 0, y: 0}
+  - Action: 16
+    Tool: 2
+    Instruction: These are the symptoms you have discovered.
+    Padding: 4
+    RequireWormInLens: 0
+    HoldArea: {x: 0.26, y: 0.2}
+    HoldAreaOffset: {x: 0, y: 0}
+    HandOffset: {x: 0, y: 0}
   - Action: 11
     Tool: 2
-    Instruction: Check the symptoms listed for Parasite Infestation and compare them
-      with what you found. Tap Next when ready.
+    Instruction: Match these symptoms to a disease to choose the appropriate medicine.
     Padding: 4
     RequireWormInLens: 0
     HoldArea: {x: 0.26, y: 0.2}

@@ -57,9 +57,11 @@ namespace DoctorHelp
     [Serializable]
     public sealed class PlayerProfileData
     {
-        public const float DefaultRating = 3.5f;
+        // A new clinic starts at 3 stars (2026-12-01; was 3.5 plus five buffer days).
+        public const float DefaultRating = 3f;
         public const float MaxRating = 5f;
-        internal const int CurrentSchemaVersion = 2;
+        // 3 (2026-12-01): Dinner — Hunger/Health of the player and wife, Dinner supplies, the evening in progress.
+        internal const int CurrentSchemaVersion = 3;
         internal const int RockThrowDeathThreshold = 4;
         private const int LegacyRockThrowDeathThreshold = 11;
 
@@ -100,6 +102,27 @@ namespace DoctorHelp
         // Owned basement plants and the next free instance ID (IDs are never reused).
         public List<BasementPlantRecord> basementPlants = new();
         public int nextBasementPlantId = 1;
+        // Dinner (schema 3). Hidden stats, 0..10, kept as floats. Saves from before Dinner are migrated to 7 by the
+        // store (field initializers also keep 7 when a field is missing from the JSON).
+        public float playerHunger = DefaultFamilyStat;
+        public float playerHealth = DefaultFamilyStat;
+        public float wifeHunger = DefaultFamilyStat;
+        public float wifeHealth = DefaultFamilyStat;
+        // Dinner supplies by stable catalog ID; only positive quantities are stored.
+        public List<DinnerItemStock> dinnerItems = new();
+        // Illness (2026-12-01): Health only drops while ill. fullHealthDays counts days in a row that ended at full
+        // Health since falling ill; the catalog's recovery count cures. illnessSeed makes the daily roll repeatable.
+        public bool playerIll;
+        public bool wifeIll;
+        public int playerFullHealthDays;
+        public int wifeFullHealthDays;
+        public int illnessSeed = NewIllnessSeed();
+        internal static int NewIllnessSeed() => Guid.NewGuid().GetHashCode() | 1;
+        // The starter supplies (catalog initialQuantity) are granted exactly once per profile.
+        public bool dinnerStarterGranted;
+        // Day N's evening between the report and End day; resumed after a restart.
+        public DinnerEvening dinner = new();
+        internal const float DefaultFamilyStat = 7f;
         internal const int DefaultWater = 100;
         internal const int DefaultElectricity = 100;
         public const float MaxDirt = 10f;
@@ -132,6 +155,25 @@ namespace DoctorHelp
             dartBonus = 0;
             dartBalloonsPopped = 0;
         }
+        internal float Hunger(DinnerMember member) => member == DinnerMember.Player ? playerHunger : wifeHunger;
+        internal float Health(DinnerMember member) => member == DinnerMember.Player ? playerHealth : wifeHealth;
+        internal void SetHunger(DinnerMember member, float value)
+        {
+            if (member == DinnerMember.Player) playerHunger = DinnerRules.Clamp(value); else wifeHunger = DinnerRules.Clamp(value);
+        }
+        internal void SetHealth(DinnerMember member, float value)
+        {
+            if (member == DinnerMember.Player) playerHealth = DinnerRules.Clamp(value); else wifeHealth = DinnerRules.Clamp(value);
+        }
+        internal bool IsIll(DinnerMember member) => member == DinnerMember.Player ? playerIll : wifeIll;
+        internal int FullHealthDays(DinnerMember member) => member == DinnerMember.Player ? playerFullHealthDays : wifeFullHealthDays;
+        internal void SetIllness(DinnerMember member, bool ill, int fullHealthDays)
+        {
+            if (member == DinnerMember.Player) { playerIll = ill; playerFullHealthDays = fullHealthDays; }
+            else { wifeIll = ill; wifeFullHealthDays = fullHealthDays; }
+        }
+        internal int DinnerQuantity(string id) => dinnerItems.Find(stock => stock.itemId == id)?.quantity ?? 0;
+
         public List<ClinicDayRating> dayRatings = new List<ClinicDayRating>();
         public List<RivalClinicRating> rivalRatings = new List<RivalClinicRating>();
         public List<ClinicDirtDay> clinicDirtDays = new();
@@ -157,8 +199,14 @@ namespace DoctorHelp
                 dartDay = dartDay, dartsUsed = dartsUsed, dartBonus = dartBonus, dartBalloonsPopped = dartBalloonsPopped,
                 fortuneAdSpins = fortuneAdSpins,
                 water = water, electricity = electricity, dirt = dirt, basementRepairsPaid = basementRepairsPaid,
-                nextBasementPlantId = nextBasementPlantId
+                nextBasementPlantId = nextBasementPlantId,
+                playerHunger = playerHunger, playerHealth = playerHealth, wifeHunger = wifeHunger, wifeHealth = wifeHealth,
+                playerIll = playerIll, wifeIll = wifeIll, playerFullHealthDays = playerFullHealthDays,
+                wifeFullHealthDays = wifeFullHealthDays, illnessSeed = illnessSeed,
+                dinnerStarterGranted = dinnerStarterGranted, dinner = dinner?.Copy() ?? new DinnerEvening()
             };
+            foreach (var stock in dinnerItems)
+                copy.dinnerItems.Add(new DinnerItemStock { itemId = stock.itemId, quantity = stock.quantity });
             foreach (var plant in basementPlants)
                 copy.basementPlants.Add(plant.Copy());
             foreach (var stock in medicines)
@@ -181,7 +229,7 @@ namespace DoctorHelp
             if (schemaVersion != CurrentSchemaVersion || currentDay < 1 || patientsKilled < 0 ||
                 mainObjective < MainObjective.ClearFirstDay || mainObjective > MainObjective.Completed ||
                 !walterQuest.IsValid(currentDay) ||
-                diffProgress < 1 || diffProgress > DifficultyProfile.MaxDifficulty ||
+                diffProgress < 1 || diffProgress > DifficultyProfile.MaxPlayerDifficulty ||
                 diffStreakDays < 0 || diffStreakDays >= currentDay || diffStreakMistakeDay < 0 ||
                 (diffStreakMistakeDay != 0 && (diffStreakMistakeDay < currentDay - diffStreakDays ||
                     diffStreakMistakeDay >= currentDay)) ||
@@ -194,7 +242,15 @@ namespace DoctorHelp
                 fortuneAdSpins < 0 || dartDay < 0 || dartDay > currentDay || dartsUsed < 0 || dartBonus < 0 || dartBonus > int.MaxValue - DartsPerDay || dartsUsed > (long)DartsPerDay + dartBonus ||
                 dartBalloonsPopped < 0 || dartBalloonsPopped >= 1 << DartBalloonCount ||
                 water < 0 || electricity < 0 || !(dirt >= 0f && dirt <= MaxDirt) || basementRepairsPaid < 0 ||
-                basementPlants == null || nextBasementPlantId < 1) return false;
+                basementPlants == null || nextBasementPlantId < 1 ||
+                !DinnerRules.IsValidStat(playerHunger) || !DinnerRules.IsValidStat(playerHealth) ||
+                !DinnerRules.IsValidStat(wifeHunger) || !DinnerRules.IsValidStat(wifeHealth) ||
+                dinnerItems == null || dinner == null || !dinner.IsValid(currentDay) ||
+                playerFullHealthDays < 0 || wifeFullHealthDays < 0) return false;
+            var dinnerIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var stock in dinnerItems)
+                if (stock == null || string.IsNullOrWhiteSpace(stock.itemId) || stock.quantity < 1 ||
+                    !dinnerIds.Add(stock.itemId)) return false;
             var plantIds = new HashSet<int>();
             foreach (var plant in basementPlants)
                 if (plant == null || plant.instanceId < 1 || plant.instanceId >= nextBasementPlantId ||

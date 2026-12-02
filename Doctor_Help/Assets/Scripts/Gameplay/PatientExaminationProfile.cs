@@ -44,7 +44,16 @@ namespace DoctorHelp
         private bool patienceRunning;
         public bool HasArrived { get; private set; }
         internal bool HasReceivedMedicine { get; set; }
+        // Patience reached 0 after arrival: the patient will walk out angry unless a decision was already made.
+        internal bool IgnoresPatienceTimeout { get; set; }
+        internal bool OutOfPatience => !IgnoresPatienceTimeout && HasArrived && patienceSeconds <= 0;
+        // Set once the walk-out was recorded; the departure then plays the angry exit instead of thanks.
+        internal bool WalkedOut { get; set; }
+        // The walk-out check ran for this consultation (recorded or refused because a decision already exists).
+        internal bool PatienceOutHandled { get; set; }
         public float Patience => (float)(100 * patienceSeconds / maximumPatienceSeconds);
+        // Real seconds left before the patient walks out (shown on the patience bar).
+        public float PatienceSecondsLeft => (float)patienceSeconds;
         public int PatienceStars => Mathf.Min(5, 1 + Mathf.FloorToInt(Patience / 10f));
 
         internal void BeginPatience()
@@ -88,7 +97,7 @@ namespace DoctorHelp
             return consultationHeartbeat;
         }
 
-        public void Initialize(NpcProfile source, NpcDefinition definition)
+        public void Initialize(NpcProfile source, NpcDefinition definition, float basePatienceSeconds = (float)PatienceDuration)
         {
             if (source == null || definition == null || heart == null)
                 throw new InvalidOperationException("Patient requires an NPC profile record and an assigned Heart anchor.");
@@ -105,10 +114,13 @@ namespace DoctorHelp
             // Initialize marks a new consultation, including reuse of a pooled patient.
             HasArrived = patienceRunning = false;
             HasReceivedMedicine = false;
+            WalkedOut = PatienceOutHandled = false;
+            IgnoresPatienceTimeout = false;
             stagedMedicineIds.Clear();
             var playerProfile = PlayerProfileService.Instance;
             float patienceMultiplier = playerProfile != null && playerProfile.IsLoaded ? playerProfile.PatienceMultiplier : 1f;
-            maximumPatienceSeconds = PatienceDuration * patienceMultiplier;
+            // Base seconds come from the NPC's Office Diff range (Diff_System); furniture bonuses multiply on top.
+            maximumPatienceSeconds = Math.Max(1d, basePatienceSeconds) * patienceMultiplier;
             patienceSeconds = maximumPatienceSeconds;
             hasConsultationTemperature = false;
             consultationTemperature = 0;

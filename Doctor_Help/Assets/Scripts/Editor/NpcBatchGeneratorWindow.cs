@@ -13,7 +13,9 @@ namespace DoctorHelp.Editor
         [SerializeField] private int count = 10;
         [SerializeField] private int difficulty = 1;
         [SerializeField] private bool keepLockedSlots;
-        private static readonly string[] DifficultyOptions = { "Theo xác suất cũ", "Diff 1", "Diff 2", "Diff 3", "Diff 4" };
+        private static readonly string[] DifficultyOptions = { "Theo xác suất cũ",
+            "Diff 1 (1 bệnh, kiên nhẫn lâu)", "Diff 2 (1 bệnh, ít kiên nhẫn)", "Diff 3 (2 bệnh, lâu)", "Diff 4 (2 bệnh, ít)",
+            "Diff 5 (3 bệnh, lâu)", "Diff 6 (3 bệnh, ít)", "Diff 7 (4 bệnh, lâu)", "Diff 8 (4 bệnh, ít)" };
         private string message;
         private MessageType messageType;
 
@@ -47,14 +49,15 @@ namespace DoctorHelp.Editor
                 ? $"NPC_{firstSeed} → NPC_{(long)firstSeed + count - 1}" : "Seed/số lượng chưa hợp lệ";
             string assignment = difficulty == 0
                 ? "Số bệnh theo xác suất bệnh thứ hai trong NPC Profile."
-                : $"Mỗi NPC mới có đúng {difficulty} bệnh tương thích.";
+                : $"Mỗi NPC mới là Diff {difficulty}, có đúng {DifficultyProfile.DiseasesFor(difficulty)} bệnh tương thích.";
             EditorGUILayout.HelpBox($"{range}\nLưu tại: {(profile != null ? profile.NpcFolder : "chọn NPC Profile")}\n{assignment} Trùng tên sẽ báo lỗi trước khi tạo.", MessageType.Info);
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || template == null || profile == null || count < 1 || firstSeed < 0))
                 if (GUILayout.Button("Tạo NPC", GUILayout.Height(32)))
                 {
                     try
                     {
-                        var generated = NpcBatchGenerator.Generate(template, profile, catalog, firstSeed, count, keepLockedSlots, difficulty);
+                        var generated = NpcBatchGenerator.Generate(template, profile, catalog, firstSeed, count, keepLockedSlots,
+                            difficulty == 0 ? 0 : DifficultyProfile.DiseasesFor(difficulty), difficulty);
                         message = $"Đã tạo {generated.Count} NPC và cập nhật profile" + (catalog != null ? ", danh sách spawn." : ".");
                         messageType = MessageType.Info;
                         if ((long)firstSeed + count <= int.MaxValue) firstSeed += count;

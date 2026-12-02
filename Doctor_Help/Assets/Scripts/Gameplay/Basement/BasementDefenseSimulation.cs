@@ -17,10 +17,12 @@ namespace DoctorHelp
         internal readonly Vector2 Position;     // World XY of the rat when hit.
         internal readonly float PathFraction;   // Where on the pipe it was (0..1).
         internal readonly bool Killed;          // This hit took its last health.
+        internal readonly int Kind;             // BasementRatKind of the rat.
 
-        internal BasementHitEvent(long sequence, BasementPlantAttack attack, int ratId, Vector2 position, float pathFraction, bool killed)
+        internal BasementHitEvent(long sequence, BasementPlantAttack attack, int ratId, Vector2 position, float pathFraction, bool killed, int kind = 0)
         {
             Sequence = sequence; Attack = attack; RatId = ratId; Position = position; PathFraction = pathFraction; Killed = killed;
+            Kind = kind;
         }
     }
 
@@ -29,6 +31,8 @@ namespace DoctorHelp
         private const float MaxStep = .05f; // Large frame deltas are split so no window or bite is skipped.
 
         private readonly BasementDefenseSettings settings;
+        private RatDirector director;
+        private readonly System.Random random = new System.Random();
         private BasementLayout layout;
         // Current stats of an owned plant instance (from its profile and level); null when it is not usable.
         private Func<int, BasementPlantStats?> statsOf = _ => null;
@@ -60,12 +64,20 @@ namespace DoctorHelp
         // Rats from older saves (or with a corrupted value) get full health; health never exceeds the maximum.
         private void NormalizeRats()
         {
-            float max = settings.RatMaxHealth;
             foreach (var rat in Data.rats)
+            {
+                float max = MaxHealth(rat.kind);
                 if (!(rat.health > 0f) || rat.health > max) rat.health = max;
+            }
         }
 
         internal void SetLayout(BasementLayout value) => layout = value;
+        internal void SetDirector(RatDirector value) { director = value; NormalizeRats(); }
+        internal RatDirector Director => director;
+        // Generator level the rat waves follow (BasementDefenseService applies the upgrade delay).
+        internal int DirectorLevel { get; set; } = 1;
+        internal float MaxHealth(int kind) => director != null ? director.Stats(kind).health : settings.RatMaxHealth;
+        internal float KindSpeed(int kind) => director != null ? director.Stats(kind).speed : 1f;
         internal void SetStatsSource(Func<int, BasementPlantStats?> source) => statsOf = source ?? (_ => null);
 
         // The generator fails at the wire_break moment of BreakWire, not when the attack starts.
@@ -356,7 +368,7 @@ namespace DoctorHelp
         {
             var at = RatPosition(rat);
             float fraction = rat.travelled / settings.TravelSeconds;
-            if (!(rat.health > 0f)) rat.health = settings.RatMaxHealth;
+            if (!(rat.health > 0f)) rat.health = MaxHealth(rat.kind);
             rat.health -= damage;
             if (slowFraction > 0f && slowSeconds > 0f)
             {
@@ -364,7 +376,7 @@ namespace DoctorHelp
                 rat.slowSeconds = Mathf.Max(rat.slowSeconds, slowSeconds);
             }
             bool killed = !(rat.health > 0f);
-            Record(new BasementHitEvent(++EventSequence, attack, rat.id, at, fraction, killed));
+            Record(new BasementHitEvent(++EventSequence, attack, rat.id, at, fraction, killed, rat.kind));
             if (!killed) return;
             rat.health = 0f;
             Data.rats.Remove(rat);
@@ -406,6 +418,7 @@ namespace DoctorHelp
 
         private bool AdvanceSpawning(float dt)
         {
+            if (director != null) return AdvanceWaves(dt);
             Data.spawnTimer += dt;
             bool spawned = false;
             while (Data.spawnTimer >= settings.SpawnIntervalSeconds)
@@ -419,6 +432,46 @@ namespace DoctorHelp
             return spawned;
         }
 
+        // Rat_Director: every WaveIntervalSeconds a wave for DirectorLevel is queued; its rats leave the pipe one by
+        // one after their stagger. A rat due partway through the step has already run for the remainder.
+        private bool AdvanceWaves(float dt)
+        {
+            bool changed = false;
+            for (int index = 0; index < Data.pendingRats.Count; index++)
+            {
+                var pending = Data.pendingRats[index];
+                pending.delay -= dt;
+                if (pending.delay > 0f) continue;
+                SpawnRat(pending.kind, -pending.delay);
+                Data.pendingRats.RemoveAt(index--);
+                changed = true;
+            }
+            Data.spawnTimer += dt;
+            float interval = Mathf.Max(1f, director.WaveIntervalSeconds);
+            while (Data.spawnTimer >= interval)
+            {
+                Data.spawnTimer -= interval;
+                float sinceWave = Data.spawnTimer;
+                waveBuffer.Clear();
+                director.BuildWave(DirectorLevel, random, waveBuffer);
+                foreach (var rat in waveBuffer)
+                {
+                    rat.delay -= sinceWave;
+                    if (rat.delay <= 0f) SpawnRat(rat.kind, -rat.delay);
+                    else Data.pendingRats.Add(rat);
+                }
+                changed = true;
+            }
+            return changed;
+        }
+
+        private readonly List<BasementPendingRat> waveBuffer = new List<BasementPendingRat>();
+
+        private void SpawnRat(int kind, float runSeconds) => Data.rats.Add(new BasementRatState
+        {
+            id = Data.nextRatId++, kind = kind, travelled = Mathf.Max(0f, runSeconds) * KindSpeed(kind), health = MaxHealth(kind)
+        });
+
         private bool AdvanceRats(float dt)
         {
             bool changed = false;
@@ -429,7 +482,7 @@ namespace DoctorHelp
                 if (rat.IsCaught) continue;
                 float before = rat.travelled;
                 // travelled is progress in unslowed seconds: a slowed rat covers (1 − slow) of a second per second.
-                rat.travelled += dt * rat.SpeedMultiplier;
+                rat.travelled += dt * KindSpeed(rat.kind) * rat.SpeedMultiplier;
                 if (rat.slowSeconds > 0f)
                 {
                     rat.slowSeconds = Mathf.Max(0f, rat.slowSeconds - dt);

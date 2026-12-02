@@ -9,14 +9,14 @@ Implemented in Office, 2026-11-22. Evidence belongs to a consultation ID and liv
 - An abnormal thermometer result registers at the end of its existing 2-second measurement. Listening requires 3 continuous seconds with positive signal, even very quiet. Leaving audible range or releasing resets listening time. Normal temperature and heartbeat produce no evidence. A silent/no-heartbeat result does not meet the requested positive-audio rule; an explicit dialogue clue can still register No Heartbeat.
 - Duplicate words/icons/visuals fly to the physical book. Source objects remain unchanged. Visual snapshots use a temporary duplicate renderer and preserve its material/property block. Temporary render textures are released with the flight.
 - Unread clues make the book gently pulse and show a red exclamation mark. Opening it acknowledges all current updates. Later evidence shows the notice again. Reading does not erase discoveries.
-- Every casebook occurrence of a discovered symptom is bold red and gently pulses. Matching uses stable symptom IDs, never the order of a disease's symptoms. A new consultation clears evidence, highlights and stale flights.
+- (Changed 2026-11-27) The casebook list is no longer highlighted or pulsed. A clue is pending while its flight is in the air and is collected only when the flight arrives (callback bound to the consultation ID at detection); collected symptoms appear as bullets in the CURRENT PATIENT card. A cancelled flight frees the clue. A new consultation clears evidence and stale flights. See AGENTS.md "Doctor Book hai thẻ".
 
 ## Authoring
 
 - `Assets/Data/Medical/ExaminationClueCatalog.asset`: assign stable symptom ID, measurement category, literal dialogue phrases and legacy casebook wording. Add synonyms here when writing new NPC dialogue. This is deterministic phrase matching, not semantic language interpretation. Common English and Vietnamese phrases are included. Brain Rot's inserted em-dash interjection is ignored for matching without changing original text indices. Simple explicit negations are ignored.
 - New casebook descriptions can use `<symptom id="STABLE_SYMPTOM_ID">wording</symptom>`. Existing `<symptom>wording</symptom>` tags use the catalog's reference aliases constrained to that disease's symptom IDs. Ambiguous aliases are not guessed.
 - `DoctorBookClues` on Office's tool-selection object exposes observation times, flight prefab, icon references and book pulse settings. `Clue Feedback` is authored in Office at sorting 99, below the gameplay popup canvas. It has no raycaster. `New Clue` is an editable child of the physical book.
-- `Assets/Resources/UI/ClueFlight.prefab` contains image, snapshot and word variants. `ClueTextPulse` on the row's description changes only discovered red glyphs.
+- `Assets/Resources/UI/ClueFlight.prefab` contains image, snapshot and word variants. `ClueTextPulse` on the row's description is disabled (no highlight since 2026-11-27).
 - `Assets/Data/Medical/BoneClueMask.asset` contains small editor-baked alpha masks for the existing skeleton/crack texture. It does not require readable mobile textures. If changing that skeleton or crack texture/UV mapping, rebake the masks to match.
 
 ## Validation

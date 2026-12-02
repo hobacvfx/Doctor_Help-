@@ -31,14 +31,12 @@ MonoBehaviour:
   - id: 779507f7a91843d8bbe143a5a2400021
     displayName: Delusional Disorder
     referenceDescription: <symptom id="22e04f4290ee46c9b4bacad833c5b7d3">Delusional
-      brain</symptom> on X-ray, <symptom id="bc866d1df5cc48cba1fbe4dcaa873633">incoherent
-      speech</symptom>, and <symptom id="99740cad57794442b282b9c1caddbbe0">rapid
-      heartbeat</symptom>.
+      brain</symptom> on X-ray and <symptom id="bc866d1df5cc48cba1fbe4dcaa873633">incoherent
+      speech</symptom>.
     treatment: 0
     symptomIds:
     - 22e04f4290ee46c9b4bacad833c5b7d3
     - bc866d1df5cc48cba1fbe4dcaa873633
-    - 99740cad57794442b282b9c1caddbbe0
     pillIds:
     - cd848fd4d4304e0f99d6903dfa56dbcf
     ghostSpeedDiff1: 0.6
@@ -48,11 +46,10 @@ MonoBehaviour:
   - id: 811bcfba402245e7b53ea5c5a6938fc9
     displayName: Parasite Infestation
     referenceDescription: <symptom id="d3a6ab2e13704c59b818be21248e9a2e">Parasites</symptom>
-      on X-ray and <symptom id="99740cad57794442b282b9c1caddbbe0">rapid heartbeat</symptom>.
+      on X-ray.
     treatment: 0
     symptomIds:
     - d3a6ab2e13704c59b818be21248e9a2e
-    - 99740cad57794442b282b9c1caddbbe0
     pillIds:
     - 7bc8b2b6c8d04eb1a087ea2e3d20088c
     ghostSpeedDiff1: 0.6
@@ -106,13 +103,11 @@ MonoBehaviour:
   - id: 43e85a3e33844988b968395fcb46a51e
     displayName: Brain Disease
     referenceDescription: <symptom id="d0b701a64ef14b1b891b7163abb92c71">Abnormal
-      brain</symptom> on X-ray, <symptom id="eedde69cc36140329b7308ccdeb34f92">headache</symptom>,
-      and <symptom id="ba01540c62484c209e3ec60d8200cd10">high temperature</symptom>.
+      brain</symptom> on X-ray and <symptom id="eedde69cc36140329b7308ccdeb34f92">headache</symptom>.
     treatment: 0
     symptomIds:
     - d0b701a64ef14b1b891b7163abb92c71
     - eedde69cc36140329b7308ccdeb34f92
-    - ba01540c62484c209e3ec60d8200cd10
     pillIds:
     - 805ed576a42147a9abc3e1db7a95846b
     ghostSpeedDiff1: 0.6
@@ -168,13 +163,11 @@ MonoBehaviour:
   - id: b09d50f81fe14efab382c302f5b19ef0
     displayName: Zombie Infection
     referenceDescription: <symptom id="d3a6ab2e13704c59b818be21248e9a2e">Parasites</symptom>,
-      <symptom id="ba01540c62484c209e3ec60d8200cd10">high temperature</symptom>,
       <symptom id="dc3b1e5abee94c1d9b4c5a184fd22ada">nausea</symptom>, and <symptom
       id="d0b701a64ef14b1b891b7163abb92c71">abnormal brain</symptom>.
     treatment: 1
     symptomIds:
     - d3a6ab2e13704c59b818be21248e9a2e
-    - ba01540c62484c209e3ec60d8200cd10
     - dc3b1e5abee94c1d9b4c5a184fd22ada
     - d0b701a64ef14b1b891b7163abb92c71
     pillIds: []

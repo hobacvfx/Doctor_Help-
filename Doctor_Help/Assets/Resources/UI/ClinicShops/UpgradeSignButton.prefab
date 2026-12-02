@@ -12,13 +12,33 @@ PrefabInstance:
       propertyPath: m_Text
       value: Upgrade
       objectReference: {fileID: 0}
+    - target: {fileID: 2777413367098327415, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 3.06
+      objectReference: {fileID: 0}
+    - target: {fileID: 3592429677063799264, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
+      propertyPath: m_SortingOrder
+      value: 20
+      objectReference: {fileID: 0}
+    - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.050428025
+      objectReference: {fileID: 0}
+    - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.059008874
+      objectReference: {fileID: 0}
+    - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.534291
+      objectReference: {fileID: 0}
     - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: 0.078
       objectReference: {fileID: 0}
     - target: {fileID: 6028871391161411248, guid: e88fa946224ac03418fe9ceeae3c97e5, type: 3}
       propertyPath: m_LocalPosition.z

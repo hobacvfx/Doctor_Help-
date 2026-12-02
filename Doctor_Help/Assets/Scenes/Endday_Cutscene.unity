@@ -4538,7 +4538,7 @@ MonoBehaviour:
   - {fileID: 736687561}
   - {fileID: 0}
   lowPower: 0.5
-  flickerInterval: {x: 2, y: 5}
+  flickerInterval: {x: 20, y: 20}
   flickerSeconds: 0.35
   flickerFloor: 0.05
   safeArea: {fileID: 1150201969}

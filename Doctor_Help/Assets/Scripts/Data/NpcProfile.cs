@@ -14,6 +14,9 @@ namespace DoctorHelp
         [SerializeField] private List<string> sicknessIds = new List<string>();
         [SerializeField] private NpcDialogueAsset dialogueAsset;
         [SerializeField, Range(1, 4)] private int difficulty = 1;
+        [SerializeField, Range(1, DifficultyProfile.MaxNpcDifficulty),
+         Tooltip("Office Diff 1–8. Diff 1/2 = 1 bệnh, 3/4 = 2, 5/6 = 3, 7/8 = 4; hai Diff cùng số bệnh chỉ khác thời gian kiên nhẫn.")]
+        private int officeDifficulty = 1;
 
         // The prefab asset GUID is independent of its name and folder location.
         public string Id => id;
@@ -22,7 +25,20 @@ namespace DoctorHelp
         public IReadOnlyList<string> SicknessIds => sicknessIds.AsReadOnly();
         public NpcDialogueAsset Dialogue => dialogueAsset;
         public bool HasSickness => sicknessIds.Count > 0;
-        public int Difficulty => sicknessIds.Count;
+        public int DiseaseCount => sicknessIds.Count;
+        // Office Diff 1–8 (spawn group + patience). A value that does not match the disease count falls back to the
+        // longer-patience Diff of that count, so a record is never grouped with the wrong number of diseases.
+        public int Difficulty
+        {
+            get
+            {
+                int count = sicknessIds.Count;
+                if (count < 1) return 0;
+                if (officeDifficulty >= 1 && officeDifficulty <= DifficultyProfile.MaxNpcDifficulty &&
+                    DifficultyProfile.DiseasesFor(officeDifficulty) == count) return officeDifficulty;
+                return Mathf.Clamp(2 * count - 1, 1, DifficultyProfile.MaxNpcDifficulty);
+            }
+        }
         internal int HauntingDifficulty => Mathf.Clamp(difficulty, 1, 4);
         internal bool RequiresPoliceReport => sicknessIds.Contains(NpcMedicalConditions.Vampire) ||
             sicknessIds.Contains(NpcMedicalConditions.Zombie);
@@ -32,7 +48,7 @@ namespace DoctorHelp
         internal NpcDefinition ForConsultation(bool forceHaunted)
         {
             if (!forceHaunted || sicknessIds.Contains(NpcMedicalConditions.Haunted) ||
-                Difficulty >= DifficultyProfile.MaxDifficulty) return this;
+                sicknessIds.Count >= DifficultyProfile.MaxDifficulty) return this;
             var consultation = (NpcDefinition)MemberwiseClone();
             consultation.sicknessIds = new List<string>(sicknessIds) { NpcMedicalConditions.Haunted };
             return consultation;

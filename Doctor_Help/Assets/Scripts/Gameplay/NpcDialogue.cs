@@ -31,6 +31,10 @@ namespace DoctorHelp
         [SerializeField, Min(.1f)] private float charactersPerSecond = 30;
         [SerializeField, Min(0)] private float ambientHoldSeconds = 5;
         [SerializeField] private string medicineThanks = "Thank you!";
+        [Tooltip("Label before the stars of the leaving review (stars come from Resources/UI/NpcReviewStars).")]
+        [SerializeField] private string reviewRatingLabel = "Rating";
+        [Tooltip("Room reserved after the label for the five stars, in em.")]
+        [SerializeField, Min(1)] private float reviewStarsSpaceEm = 6.2f;
         [SerializeField] private bool fitInViewport = true;
         [SerializeField, Min(0)] private float screenPadding = 16;
 
@@ -143,6 +147,35 @@ namespace DoctorHelp
         }
         internal void ThankForMedicine() => SpeakPatientComplaint(medicineThanks);
 
+        // Leaving review: the line, then "Rating" followed by animated stars inside the same bubble. Stays for
+        // holdSeconds after it has been typed, then closes.
+        internal void SpeakReview(string line, float stars, float holdSeconds)
+        {
+            HideBox();
+            patientComplaint = true;
+            complaintHold = Mathf.Max(0f, holdSeconds);
+            pendingRating = stars;
+            BeginAmbient($"{line}\n<b>{reviewRatingLabel}</b><space={reviewStarsSpaceEm.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}em>", false);
+            if (!IsShowing) { complaintHold = null; pendingRating = null; }
+        }
+        private float? complaintHold;
+        private float? pendingRating;
+        private NpcReviewStars reviewStars;
+        private static NpcReviewStars reviewStarsPrefab;
+        internal NpcReviewStars ReviewStars => reviewStars;
+
+        private void ShowReviewStars()
+        {
+            if (pendingRating is not float rating || dialogueText == null) return;
+            if (reviewStars == null)
+            {
+                if (reviewStarsPrefab == null) reviewStarsPrefab = Resources.Load<NpcReviewStars>("UI/NpcReviewStars");
+                if (reviewStarsPrefab == null) { Debug.LogWarning("Resources/UI/NpcReviewStars is missing; review shown without stars.", this); return; }
+                reviewStars = Instantiate(reviewStarsPrefab, dialogueText.transform, false);
+            }
+            reviewStars.Show(dialogueText, rating);
+        }
+
         // Scripted line (end-of-day cutscene): types the line, holds it for `holdSeconds`, then closes.
         internal void SpeakFor(string line, float holdSeconds, bool animateMouth = true, float worldLift = 0f)
         {
@@ -189,6 +222,9 @@ namespace DoctorHelp
             phase = Phase.Opening;
             speakerEdge = null;
             // Size the bubble for its first line before it opens so it does not jump when text appears.
+            // NPC dialogue texts have Rich Text off (lines are shown literally); only the review line needs its
+            // <b>Rating</b><space> tags parsed, and measuring must use the same setting.
+            dialogueText.richText = pendingRating.HasValue;
             layout?.SetLine(ambientLine ?? lines[lineIndex], ambientLine == null);
             chatBox.SetActive(true);
             // Measuring needs an initialized TMP component; empty text stays invisible while the bubble opens.
@@ -199,6 +235,7 @@ namespace DoctorHelp
 
         private void StartLine(string line)
         {
+            dialogueText.richText = pendingRating.HasValue;
             layout?.SetLine(line, ambientLine == null);
             dialogueText.text = line;
             dialogueText.maxVisibleCharacters = 0;
@@ -361,8 +398,9 @@ namespace DoctorHelp
                 phase = Phase.WaitingForNext;
             else
             {
-                holdRemaining = customHold ?? (streetOutburst || patientComplaint ? 1f : ambientHoldSeconds);
+                holdRemaining = customHold ?? complaintHold ?? (streetOutburst || patientComplaint ? 1f : ambientHoldSeconds);
                 phase = Phase.Holding;
+                ShowReviewStars();
             }
         }
 
@@ -388,6 +426,8 @@ namespace DoctorHelp
         private void HideContents()
         {
             if (lips != null) lips.SetTalking(false);
+            if (reviewStars != null) reviewStars.Hide();
+            pendingRating = null;
             if (dialogueText != null)
             {
                 dialogueText.text = string.Empty;
@@ -400,6 +440,7 @@ namespace DoctorHelp
         {
             phase = Phase.Hidden;
             customHold = null;
+            complaintHold = null;
             staticMouth = false;
             scriptedWorldLift = 0f;
             ambientLine = null;

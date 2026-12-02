@@ -28,6 +28,7 @@ namespace DoctorHelp
         private bool steering;
         private bool aimingRock;
         private bool actionLocked;
+        internal bool IsActionLocked => actionLocked;
         // Dirtiness slows every walk, including automatic ones.
         internal float SpeedMultiplier { get; set; } = 1f;
         internal bool IsWalkingAutomatically { get; private set; }

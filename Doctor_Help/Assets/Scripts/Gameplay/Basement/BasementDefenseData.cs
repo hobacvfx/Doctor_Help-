@@ -14,7 +14,9 @@ namespace DoctorHelp
     public sealed class BasementRatState
     {
         public int id;
-        // Seconds of running along the pipe; travelled / travelSeconds is the fraction of the path length.
+        // BasementRatKind (0 normal; older saves are normal rats). Speed and health come from Rat_Director.
+        public int kind;
+        // Seconds of running along the pipe at normal-rat speed; travelled / travelSeconds is the path fraction.
         public float travelled;
         // Slot whose plant is eating this rat; empty while the rat runs. A caught rat never reaches the generator.
         public string caughtBy = "";
@@ -28,6 +30,15 @@ namespace DoctorHelp
 
         internal bool IsCaught => !string.IsNullOrEmpty(caughtBy);
         internal float SpeedMultiplier => slowSeconds > 0f ? 1f - slowFraction : 1f;
+    }
+
+    // A rat of a wave still waiting to leave the pipe (Rat_Director staggers the rats of one wave).
+    [Serializable]
+    public sealed class BasementPendingRat
+    {
+        public int kind;
+        // Seconds until it appears.
+        public float delay;
     }
 
     // A needle or petal in flight, homing on one rat. Removed when it hits (damage applied exactly once, by ID)
@@ -136,6 +147,12 @@ namespace DoctorHelp
         // End-of-day electricity decided for a day, reused if that checkpoint is retried.
         public int productionDay;
         public int productionAmount;
+        // Rat_Director: rats of the current wave not out yet, the generator level the waves follow, and an upgrade
+        // waiting for its delay (level and the clinic day it was first seen; 0 = none).
+        public List<BasementPendingRat> pendingRats = new List<BasementPendingRat>();
+        public int ratLevel;
+        public int ratPendingLevel;
+        public int ratPendingDay;
 
         internal BasementSlotEquip Equip(string slotId) => equips.Find(equip => equip.slotId == slotId);
         internal BasementSlotEquip EquipOf(int instanceId) => equips.Find(equip => equip.instanceId == instanceId);
@@ -178,6 +195,10 @@ namespace DoctorHelp
             if (slots == null) slots = new List<BasementSlotState>();
             if (projectiles == null) projectiles = new List<BasementProjectile>();
             if (arcs == null) arcs = new List<BasementArc>();
+            if (pendingRats == null) pendingRats = new List<BasementPendingRat>();
+            pendingRats.RemoveAll(rat => rat == null || !Enum.IsDefined(typeof(BasementRatKind), rat.kind) || !(rat.delay >= 0f));
+            if (ratLevel < 0 || ratLevel > 5) ratLevel = 0;
+            if (ratPendingLevel < 0 || ratPendingLevel > 5) ratPendingLevel = 0;
             if (!(simulatedSeconds >= 0d)) simulatedSeconds = 0d;
             if (!(spawnTimer >= 0f)) spawnTimer = 0f;
             if (!(wireSeconds >= 0f)) wireSeconds = 0f;
@@ -190,6 +211,7 @@ namespace DoctorHelp
             foreach (var rat in rats)
             {
                 if (rat.caughtBy == null) rat.caughtBy = "";
+                if (!Enum.IsDefined(typeof(BasementRatKind), rat.kind)) rat.kind = (int)BasementRatKind.Normal;
                 if (!(rat.caughtAt >= 0f)) rat.caughtAt = 0f;
                 if (float.IsNaN(rat.health) || float.IsInfinity(rat.health)) rat.health = -1f;
                 if (!(rat.slowSeconds >= 0f) || float.IsInfinity(rat.slowSeconds)) rat.slowSeconds = 0f;

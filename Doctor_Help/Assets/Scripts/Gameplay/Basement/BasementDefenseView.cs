@@ -430,6 +430,7 @@ namespace DoctorHelp
             if (ratPrefab == null) return null;
             view = Instantiate(ratPrefab, ratLayer != null ? ratLayer : transform, true);
             view.name = "Rat " + hit.RatId;
+            if (service.Simulation?.Director != null) view.SetKind(service.Simulation.Director.Stats(hit.Kind));
             view.Place(new Vector3(hit.Position.x, hit.Position.y, depth), path.Direction(hit.PathFraction));
             return view;
         }
@@ -437,8 +438,7 @@ namespace DoctorHelp
         private void StartFall(BasementRatView view)
         {
             view.name += " (falling)";
-            var animator = view.GetComponent<Animator>();
-            if (animator != null) animator.speed = 0f; // Limp.
+            view.Limp();
             var sprite = view.GetComponent<SpriteRenderer>();
             if (sprite != null)
             {
@@ -642,6 +642,7 @@ namespace DoctorHelp
                     view = Instantiate(ratPrefab, ratLayer != null ? ratLayer : transform, true);
                     view.name = "Rat " + rat.id;
                     view.RatId = rat.id;
+                    if (service.Simulation.Director != null) view.SetKind(service.Simulation.Director.Stats(rat.kind));
                     rats.Add(rat.id, view);
                 }
 

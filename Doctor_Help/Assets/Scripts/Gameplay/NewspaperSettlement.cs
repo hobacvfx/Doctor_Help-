@@ -38,13 +38,18 @@ namespace DoctorHelp
             reportHeadbar.SetActive(showHeadbar);
             if (result == null) return;
 
-            totalLoss.text = $"Total Loss  {-result.TotalLoss}";
+            // Failed patients cost nothing since 2026-11-27; only police fines (unreported Vampire/Zombie, 2026-11-30)
+            // show here, as "Fine".
+            totalLoss.gameObject.SetActive(result.TotalLoss > 0);
+            if (result.TotalLoss > 0) { totalLoss.text = $"Fine  -{result.TotalLoss}"; }
             totalEarn.text = showHeadbar && result.HasCompletedConsultations ? "0" : result.TotalEarn.ToString();
             if (showHeadbar)
             {
+                // The balance animates to the gold after the day's earnings, which are credited for real when the
+                // report closes (Dinner entry checkpoint, 2026-12-01). The day is still day N until End day.
                 balance.text = result.GoldBefore.ToString();
                 balance.color = neutralBalanceColor;
-                day.text = $"DAY {result.Day + 1}";
+                day.text = $"DAY {result.Day}";
             }
         }
 
@@ -94,6 +99,7 @@ namespace DoctorHelp
                         var viewportPoint = scroll.viewport.InverseTransformPoint(origin);
                         if (next != first && !scroll.viewport.rect.Contains(viewportPoint)) break;
                         int delta = rows[next].GoldDelta;
+                        if (delta == 0) { next++; continue; } // Failed patients earn nothing; no loss flies to the balance.
                         if (delta > 0 && bar != null)
                         {
                             Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, origin);

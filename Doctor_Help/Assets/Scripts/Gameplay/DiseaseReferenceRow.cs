@@ -15,13 +15,10 @@ namespace DoctorHelp
         [SerializeField] private Image treatmentPrefab;
         [SerializeField] private Sprite telephoneSprite;
         [SerializeField] private string emptyDescription = "No symptoms recorded.";
-        [SerializeField] private Color symptomColor = new Color(.37f, .15f, .51f);
         private readonly List<Image> images = new List<Image>();
         private readonly List<Image> treatments = new List<Image>();
         private SicknessDefinition boundDisease;
         private SymptomProfile boundSymptoms;
-        private DoctorBookClues boundClues;
-        private ClueTextPulse cluePulse;
         private static readonly Regex SymptomTag = new Regex(@"<symptom(?:\s+id=['""]?([^'"">]+)['""]?)?>(.*?)</symptom>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
         public void Bind(SicknessDefinition disease, int number, SymptomProfile symptoms, SymptomReferenceArt art, PillProfile pills, DoctorBookClues clues = null)
@@ -32,7 +29,7 @@ namespace DoctorHelp
             numberText.text = number.ToString("00") + ".";
             if (images.Count == 0) images.AddRange(illustrationsRoot.GetComponentsInChildren<Image>(true));
             nameText.text = disease.DisplayName;
-            boundDisease = disease; boundSymptoms = symptoms; boundClues = clues;
+            boundDisease = disease; boundSymptoms = symptoms;
             var sprites = new List<Sprite>();
             var seen = new HashSet<string>();
             foreach (string id in disease.SymptomIds)
@@ -57,33 +54,22 @@ namespace DoctorHelp
             BindTreatments(disease, pills);
         }
 
+        // Casebook text uses the card's normal ink. Symptom tags only mark authored wording; they are no
+        // longer coloured, highlighted or pulsed when the patient's clues are collected (2026-11-27).
         public void RefreshDiscovery()
         {
             if (boundDisease == null || descriptionText == null) return;
-            if (cluePulse == null) descriptionText.TryGetComponent(out cluePulse);
-            bool any = false;
-            string Styled(string id, string text)
-            {
-                bool discovered = id != null && boundClues != null && boundClues.IsDiscovered(id);
-                any |= discovered;
-                Color color = discovered ? (cluePulse != null ? cluePulse.DiscoveredColor : new Color32(220,38,38,255)) : symptomColor;
-                return "<color=#" + ColorUtility.ToHtmlStringRGB(color) + "><b>" + text.Replace("<","‹").Replace(">","›") + "</b></color>";
-            }
+            if (descriptionText.TryGetComponent<ClueTextPulse>(out var pulse) && pulse.enabled) pulse.enabled = false;
+            string Plain(string text) => text.Replace("<", "‹").Replace(">", "›");
             descriptionText.supportRichText = true;
             if (!string.IsNullOrWhiteSpace(boundDisease.ReferenceDescription))
-                descriptionText.text = SymptomTag.Replace(boundDisease.ReferenceDescription, match =>
-                {
-                    string id = match.Groups[1].Success ? match.Groups[1].Value.Trim() : boundClues?.Catalog?.ResolveReference(match.Groups[2].Value, boundDisease.SymptomIds);
-                    bool belongs = false; foreach (string symptom in boundDisease.SymptomIds) belongs |= symptom == id;
-                    return Styled(belongs ? id : null, match.Groups[2].Value);
-                });
+                descriptionText.text = SymptomTag.Replace(boundDisease.ReferenceDescription, match => Plain(match.Groups[2].Value));
             else
             {
                 var names = new List<string>();
-                foreach (string id in boundDisease.SymptomIds) { var symptom = boundSymptoms.Find(id); if (symptom != null) names.Add(Styled(id, symptom.DisplayName)); }
+                foreach (string id in boundDisease.SymptomIds) { var symptom = boundSymptoms.Find(id); if (symptom != null) names.Add(Plain(symptom.DisplayName)); }
                 descriptionText.text = names.Count == 0 ? emptyDescription : string.Join("; ", names) + ".";
             }
-            if (cluePulse != null) cluePulse.enabled = any;
         }
 
         private void BindTreatments(SicknessDefinition disease, PillProfile pills)

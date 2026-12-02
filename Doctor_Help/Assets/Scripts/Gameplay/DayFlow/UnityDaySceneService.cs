@@ -11,6 +11,17 @@ namespace DoctorHelp
         private TutorialPlan tutorialPlan;
         public IDayFlowView CurrentView { get; private set; }
         public INeighborhoodView CurrentNeighborhood { get; private set; }
+        public IDinnerView CurrentDinner { get; private set; }
+        internal const string DinnerScene = "DiningRoom";
+
+        public async Task<IDinnerView> LoadDinnerAsync(CancellationToken cancellation)
+        {
+            var scene = await LoadSceneAsync(DinnerScene, cancellation);
+            var view = FindSceneComponent<DinnerSceneView>(scene);
+            if (view == null || !view.IsConfigured)
+                throw new InvalidOperationException("DiningRoom is missing DinnerSceneView or its Inspector references.");
+            return CurrentDinner = view;
+        }
         public Scene CurrentScene { get; private set; }
 
         public async Task<IDayFlowView> LoadAsync(GameScene destination, CancellationToken cancellation)
@@ -49,7 +60,7 @@ namespace DoctorHelp
             catch (OperationCanceledException) { throw; }
             catch (Exception exception)
             {
-                // The cutscene is presentation only: the day result is already saved, so carry on to Home.
+                // The cutscene is presentation only (the day is settled later, at End day in Dinner): carry on to Home.
                 Debug.LogException(exception);
                 return false;
             }
@@ -82,6 +93,7 @@ namespace DoctorHelp
                 if (operation == null) throw new InvalidOperationException("Cannot load scene: " + name);
                 CurrentView = null;
                 CurrentNeighborhood = null;
+                CurrentDinner = null;
                 var completed = new TaskCompletionSource<bool>();
                 operation.completed += _ => completed.TrySetResult(true);
                 if (operation.isDone) completed.TrySetResult(true);

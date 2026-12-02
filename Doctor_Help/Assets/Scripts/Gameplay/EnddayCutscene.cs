@@ -11,7 +11,7 @@ namespace DoctorHelp
 {
     // End-of-day cutscene played live in Endday_Cutscene (replaces the Success/Fail videos).
     // All patients treated correctly: 1-2 of them stand by the bed, the player walks in, asks, one thanks him.
-    // Someone died (any wrong treatment): one dead patient drinks, dies, rises as a Ghost; other dead patients
+    // Someone died (wrong medicine for an ordinary patient): one dead patient drinks, dies, rises as a Ghost; other dead patients
     // come in as Ghosts. Correct police reports (jailed) never appear. The camera is fixed; the scene's
     // gameplay objects listed in hideDuringCutscene are switched off before they wake up.
     [DefaultExecutionOrder(-1000)]
@@ -95,7 +95,8 @@ namespace DoctorHelp
         [Header("Lines")]
         [Tooltip("Longer lines are broken in two (at the space nearest the middle) so bubbles stay narrow and their tail stays on the speaker.")]
         [SerializeField, Min(8)] private int maxCharactersPerLine = 24;
-        [SerializeField] private string playerQuestion = "Have you taken your medicine? How are you feeling?";
+        [Tooltip("The doctor's lines in the cured cutscene, one bubble each.")]
+        [SerializeField] private string[] playerLines = { "Have you taken your medicine?", "How do you feel?" };
         [SerializeField, TextArea] private string patientThanks = "Yes, I have. I've never felt better.\nThank you, Doctor.";
         [SerializeField, TextArea] private string ghostAlone = "That Doctor killed me!\nI will haunt his place!";
         [SerializeField] private string ghostLeader = "That Doctor killed me!";
@@ -145,11 +146,18 @@ namespace DoctorHelp
             if (result == null) throw new ArgumentNullException(nameof(result));
             var cured = new List<GameObject>();
             var dead = new List<GameObject>();
+            var others = new List<GameObject>();
             foreach (var patient in result.Patients)
             {
-                if (patient == null || patient.IsJailed) continue; // Correctly reported: taken away, not dead.
-                (patient.IsCorrect ? cured : dead).Add(PatientPrefab(patient.NpcId));
+                // Only wrong medicine for an ordinary patient kills (2026-11-30). Jailed, walked out or reported to
+                // the police (even falsely) never appear; unreported Vampires/Zombies or declined patients only
+                // stand in for the win scene when nobody was cured.
+                if (patient == null || patient.IsJailed || patient.LeftWithoutTreatment) continue;
+                if (patient.DiedFromMedicine) dead.Add(PatientPrefab(patient.NpcId));
+                else if (patient.IsCorrect) cured.Add(PatientPrefab(patient.NpcId));
+                else if (!patient.ReportedToPolice) others.Add(PatientPrefab(patient.NpcId));
             }
+            if (cured.Count == 0) cured.AddRange(others);
             // Older results without per-patient data still get someone on stage.
             for (int i = cured.Count; i < Math.Min(2, result.CorrectPatients) && result.Patients.Count == 0; i++) cured.Add(null);
             for (int i = dead.Count; i < result.IncorrectPatients && result.Patients.Count == 0; i++) dead.Add(null);
@@ -233,8 +241,12 @@ namespace DoctorHelp
             yield return MoveX(player.transform, playerStop.position.x, playerSpeed);
             yield return null; // Let the run cycle settle to Idle.
 
-            playerDialogue.SpeakFor(Wrap(playerQuestion), lineHoldSeconds, worldLift: dialogueLift);
-            yield return WaitWhile(() => playerDialogue.IsShowing);
+            foreach (var line in playerLines)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                playerDialogue.SpeakFor(Wrap(line), lineHoldSeconds, worldLift: dialogueLift);
+                yield return WaitWhile(() => playerDialogue.IsShowing);
+            }
 
             if (patients.Count > 0)
             {
@@ -563,7 +575,7 @@ namespace DoctorHelp
             {
                 yield return null;
                 elapsed += Time.deltaTime;
-                text.alpha = fade > 0f ? Mathf.Clamp01(Mathf.Min(elapsed, total - elapsed) / fade) : 1f;
+                text.alpha = NightNarration.Alpha(elapsed, fade, narrationSeconds);
             }
             text.alpha = 0f;
             text.gameObject.SetActive(false);

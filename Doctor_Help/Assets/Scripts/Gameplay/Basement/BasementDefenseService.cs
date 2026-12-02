@@ -37,6 +37,7 @@ namespace DoctorHelp
         private BasementPlantCatalog catalog;
         private BasementDefenseStore store;
         private PlayerProfileService profile;
+        private RatDirector director;
         private bool paused, unfocused, skipNextDelta;
         private bool saveQueued;
         private float saveDueTime;
@@ -92,6 +93,8 @@ namespace DoctorHelp
             data.Sanitize();
             Simulation = new BasementDefenseSimulation(settings, data);
             Simulation.SetStatsSource(StatsOf);
+            if (director == null) director = RatDirector.Load();
+            Simulation.SetDirector(director);
             Simulation.Changed += QueueSave;
             ConnectProfile();
             if (resumed == null)
@@ -197,6 +200,7 @@ namespace DoctorHelp
             ConnectProfile();
             if (store.ConsumeWriteFailure()) QueueSave(RetryDelay);
             if (Simulation.Data.pendingLegacy.Count > 0 && profile != null && profile.CanCommitImmediately) ReconcilePlants();
+            UpdateRatLevel();
             if (IsRunning && !paused && !unfocused)
             {
                 if (skipNextDelta) skipNextDelta = false;
@@ -207,6 +211,38 @@ namespace DoctorHelp
                 saveQueued = false;
                 store.Autosave(Simulation.Data);
             }
+        }
+
+        // Rat_Director follows the generator level, but an upgrade waits UpgradeDelayDays clinic days: bought at home
+        // before day N (CurrentDay is already N), day N still gets the old waves and day N + 1 the new ones.
+        // A lower level (new profile, downgrade) applies at once.
+        private void UpdateRatLevel()
+        {
+            if (profile == null || !profile.IsLoaded || director == null) return;
+            var data = Simulation.Data;
+            int equipped = profile.GeneratorLevel, day = profile.CurrentDay;
+            bool changed = false;
+            if (data.ratLevel < 1 || equipped <= data.ratLevel)
+            {
+                changed = data.ratLevel != equipped || data.ratPendingLevel != 0;
+                data.ratLevel = equipped;
+                data.ratPendingLevel = 0;
+            }
+            else if (data.ratPendingLevel != equipped)
+            {
+                data.ratPendingLevel = equipped;
+                data.ratPendingDay = day;
+                changed = true;
+            }
+            else if (day >= data.ratPendingDay + director.UpgradeDelayDays)
+            {
+                Debug.Log($"[Rat_Director] Day {day}: rat waves now follow generator Lv{equipped} (was Lv{data.ratLevel}).");
+                data.ratLevel = equipped;
+                data.ratPendingLevel = 0;
+                changed = true;
+            }
+            Simulation.DirectorLevel = data.ratLevel;
+            if (changed) QueueSave();
         }
 
         private void QueueSave() => QueueSave(settings.AutosaveDelaySeconds);

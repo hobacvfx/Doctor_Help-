@@ -54,5 +54,5 @@ MonoBehaviour:
   furnitureSlot: generator
   defaultFurniture: 0
   furnitureLevel: 3
-  equippedVisual: {fileID: 9180416223196655179, guid: d4e29da6b80b52446800df0a8a222b42, type: 3}
+  equippedVisual: {fileID: 9180416223196655179, guid: 6317b37dbedcfc947b8f09d163153210, type: 3}
   movingPart: {fileID: 0}

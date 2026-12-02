@@ -12,6 +12,7 @@ namespace DoctorHelp
     {
         [SerializeField] private Text gold, day;
         [SerializeField] private Text water, electricity;
+        [SerializeField] private DecreasingAmountText electricityDecrease;
         [SerializeField] private Button settingsButton;
         [SerializeField] private SettingsPopup settings;
 
@@ -41,7 +42,12 @@ namespace DoctorHelp
             bool loaded = profile != null && profile.IsLoaded;
             gold.text = loaded ? Shown(CurrencyKind.Gold, profile.Money) : "—";
             if (water != null) water.text = loaded ? Shown(CurrencyKind.Water, profile.Water) : "—";
-            if (electricity != null) electricity.text = loaded ? Shown(CurrencyKind.Electricity, profile.Electricity) : "—";
+            if (electricity != null)
+            {
+                if (loaded && electricityDecrease != null)
+                    electricityDecrease.SetValue(Mathf.Max(0, profile.Electricity - held[(int)CurrencyKind.Electricity]));
+                else electricity.text = loaded ? Shown(CurrencyKind.Electricity, profile.Electricity) : "—";
+            }
             day.text = loaded ? $"DAY {profile.CurrentDay}" : "DAY —";
         }
 

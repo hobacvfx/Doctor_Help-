@@ -4,6 +4,8 @@ using UnityEngine;
 
 namespace DoctorHelp
 {
+    public enum DayEndOutcome { Completed, AlreadyEnded, Failed }
+
     public sealed class PlayerProfileService : MonoBehaviour, IDayProfile, ISerializationCallbackReceiver
     {
         public static PlayerProfileService Instance { get; private set; }
@@ -118,6 +120,7 @@ namespace DoctorHelp
             {
                 Debug.LogError($"Player profile initialization failed. Existing saves preserved. {ex}");
             }
+            GrantDinnerStarter();
         }
 
         private void OnEnable()
@@ -176,6 +179,13 @@ namespace DoctorHelp
         public void SetMoney(int value) { Data.money = value; Commit(); }
         public void SetWater(int value) { Data.water = Math.Max(0, value); Commit(); }
         public void SetElectricity(int value) { Data.electricity = Math.Max(0, value); Commit(); }
+        internal bool TryUseElectricity(int amount)
+        {
+            if (!IsLoaded || amount <= 0 || Data.electricity < amount) return false;
+            Data.electricity -= amount;
+            Commit();
+            return true;
+        }
         public void SetDirt(float value) { Data.dirt = Mathf.Clamp(value, 0f, PlayerProfileData.MaxDirt); Commit(); }
 
         public void AddWater(int amount)
@@ -295,6 +305,9 @@ namespace DoctorHelp
 
         internal bool TryRecordRockHit(PatientExaminationProfile patient, out string error) =>
             TryRecordDeparture(patient, TreatmentDecisionKind.HitPatientWithRock, out error);
+
+        internal bool TryRecordWalkout(PatientExaminationProfile patient, out string error) =>
+            TryRecordDeparture(patient, TreatmentDecisionKind.LostPatience, out error);
 
         private bool TryRecordDeparture(PatientExaminationProfile patient, TreatmentDecisionKind decision, out string error)
         {
@@ -537,25 +550,116 @@ namespace DoctorHelp
             return true;
         }
 
-        public bool CompleteDay(int incorrectPatients, int goldDelta, float? dailyRating = null,
-            bool hadConsultations = true, int goldEarned = 0, int patientsExamined = 0)
+        // ---- Dinner (2026-12-01) ----
+        public bool HasPendingDinner => IsLoaded && Data.dinner.IsActive && Data.dinner.day == Data.currentDay;
+        internal float Hunger(DinnerMember member) => Data.Hunger(member);
+        internal float Health(DinnerMember member) => Data.Health(member);
+        // Hidden: only used to keep an ill person's medicine slot open until full Health.
+        internal bool IsIll(DinnerMember member) => IsLoaded && Data.IsIll(member);
+        internal int DinnerQuantity(string itemId) => IsLoaded ? Data.DinnerQuantity(itemId) : 0;
+        internal IReadOnlyList<DinnerItemStock> DinnerItems => Data.dinnerItems;
+        internal string DinnerFoodEaten(DinnerMember member) => !Data.dinner.IsActive ? "" :
+            !string.IsNullOrEmpty(Data.dinner.PreparedFoodId(member)) ? Data.dinner.PreparedFoodId(member) : Data.dinner.FoodId(member);
+        internal string DinnerPreparedFood(DinnerMember member) => HasPendingDinner ? Data.dinner.PreparedFoodId(member) : "";
+        internal string DinnerMedicineUsed(DinnerMember member) => HasPendingDinner ? Data.dinner.MedicineId(member) : "";
+        // Report preview only: gold the pending settlement will add at End day (already spendable gold is Money).
+        internal int PendingSettlementGold => HasPendingDinner ? Data.dinner.settlement.netGold : 0;
+
+        // Checkpoint before Dinner becomes interactive: the working profile and day N's pending settlement, saved
+        // atomically (synchronous, rotates the backup). Not a day completion: nothing is settled, the day does not
+        // advance and no end-of-day event runs. Idempotent for the same evening.
+        public bool TryBeginDinner(PendingDaySettlement settlement, out string error)
         {
-            if (!IsLoaded) return false;
-            try
+            error = null;
+            if (!IsLoaded) { error = "The player profile is unavailable."; return false; }
+            if (HasPendingDinner) return true;
+            try { session.BeginDinner(settlement); }
+            catch (Exception ex)
             {
-                // Generator output is decided once per day by the basement and reused if this save is retried.
-                var basement = BasementDefenseService.Instance;
-                int produced = basement != null ? basement.ClaimDayProduction(CurrentDay) : 0;
-                session.CompleteDay(incorrectPatients, goldDelta, dailyRating, hadConsultations,
-                    DifficultySettings.SuccessStreak, goldEarned, patientsExamined, DailyElectricityUse, produced);
+                Debug.LogError($"Dinner checkpoint failed: {ex}");
+                error = "Could not save the evening. Tap Retry.";
+                return false;
             }
-            catch (Exception ex) { Debug.LogError($"Player profile save failed: {ex}"); return false; }
-            // Future patient-result calculations must read history before this checkpoint.
+            // The settlement now lives in the profile; the RAM-only treatment history is no longer needed.
             journal.Clear();
             workingDayOpen = false;
             ClearPendingSave(); // The checkpoint already holds every change.
             NotifyChanged();
             return true;
+        }
+
+        // End day in Dinner (the only official end of a day). Electricity production is claimed once for the
+        // day being closed (reused on retry), then the session settles day N, moves to N+1 and decays
+        // Hunger/Health in one synchronous save. AlreadyEnded: no evening pending (e.g. a second click after
+        // success); nothing is applied again.
+        public DayEndOutcome TryEndDay(out int completedDay, out string error)
+        {
+            completedDay = 0;
+            error = null;
+            if (!IsLoaded) { error = "The player profile is unavailable."; return DayEndOutcome.Failed; }
+            if (!HasPendingDinner) return DayEndOutcome.AlreadyEnded;
+            var catalog = DinnerCatalog.Load();
+            if (catalog == null || !catalog.IsConfigured)
+            { error = "Dinner data is missing (Resources/Dinner/DinnerCatalog)."; return DayEndOutcome.Failed; }
+            int day = CurrentDay;
+            try
+            {
+                var basement = BasementDefenseService.Instance;
+                int produced = basement != null ? basement.ClaimDayProduction(day) : 0;
+                session.EndDinnerDay(catalog, DifficultySettings.SuccessStreak, DailyElectricityUse, produced);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"End day save failed: {ex}");
+                error = "Could not end the day. Tap End day to retry.";
+                return DayEndOutcome.Failed;
+            }
+            workingDayOpen = false;
+            ClearPendingSave(); // The checkpoint already holds every change.
+            completedDay = day;
+            NotifyChanged();
+            return DayEndOutcome.Completed;
+        }
+
+        internal bool TryConsumeDinnerSupply(DinnerMember member, string itemId, DinnerSupplyKind slotKind, out string error)
+        {
+            error = null;
+            var catalog = DinnerCatalog.Load();
+            var supply = catalog != null ? catalog.Find(itemId) : null;
+            if (!IsLoaded || supply == null) { error = "This item is unavailable."; return false; }
+            if (supply.Kind != slotKind)
+            { error = slotKind == DinnerSupplyKind.Food ? "Only food goes on the plate." : "Only medicine goes here."; return false; }
+            bool accepted = supply.Kind == DinnerSupplyKind.Food
+                ? session.TryPrepareDinnerFood(member, supply, out error)
+                : session.TryConsumeDinnerSupply(member, supply, catalog.MedicineSlotBelowHealth, out error);
+            if (!accepted) return false;
+            Commit();
+            return true;
+        }
+
+        internal bool TryReturnDinnerFood(DinnerMember member, out string error)
+        {
+            error = null;
+            if (!IsLoaded) { error = "The player profile is unavailable."; return false; }
+            if (!session.TryReturnDinnerFood(member, out error)) return false;
+            Commit();
+            return true;
+        }
+
+        // The Dinner shop is open from the first evening; it does not use the furniture shops' day-2 gate.
+        internal bool TryBuyDinnerSupply(string itemId, out string error)
+        {
+            var catalog = DinnerCatalog.Load();
+            var supply = catalog != null ? catalog.Find(itemId) : null;
+            if (!IsLoaded) { error = "The player profile is unavailable."; return false; }
+            if (!session.TryBuyDinnerSupply(supply, catalog != null ? catalog.PriceOf(supply) : 0, out error)) return false;
+            Commit();
+            return true;
+        }
+
+        private void GrantDinnerStarter()
+        {
+            if (session != null && session.GrantDinnerStarter(DinnerCatalog.Load())) Commit();
         }
 
         internal bool TryReset()
@@ -571,6 +675,7 @@ namespace DoctorHelp
             journal = new TreatmentJournal();
             workingDayOpen = false;
             ClearPendingSave();
+            GrantDinnerStarter();
             workingDay = session.WorkingProfile.Copy();
             try { ProfileReset?.Invoke(); }
             catch (Exception error) { Debug.LogException(error); }

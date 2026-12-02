@@ -36,7 +36,8 @@ namespace DoctorHelp
         public Task PlayAsync(DayTreatmentResult result, CancellationToken token) => PlayAsync(result, false, token);
 
         // afterCutscene: Endday_Cutscene already showed "Later that night..." and the night; only the newspaper
-        // and the new-day line remain.
+        // remains. Since Dinner (2026-12-01) the report is followed by the evening of the same day, so the
+        // "new day" line is no longer shown here (newDayText stays assigned but unused).
         public async Task PlayAsync(DayTreatmentResult result, bool afterCutscene, CancellationToken token)
         {
             if (!IsConfigured) throw new InvalidOperationException("Home result cutscene references are incomplete.");
@@ -59,14 +60,13 @@ namespace DoctorHelp
                 if (afterCutscene)
                 {
                     await newspaper.ShowAsync(result, lifetime.Token);
-                    await ShowTextAsync(newDayText, NewDaySeconds, false, lifetime.Token);
                     return;
                 }
-                if (!result.HasCompletedConsultations)
+                // No patients or only walk-outs: no video, straight to the report.
+                if (!result.HasCutscenePatients)
                 {
                     await ShowTextAsync(dayEndedText, narrationSeconds, false, lifetime.Token);
                     await newspaper.ShowAsync(result, lifetime.Token);
-                    await ShowTextAsync(newDayText, NewDaySeconds, false, lifetime.Token);
                     return;
                 }
 
@@ -77,7 +77,7 @@ namespace DoctorHelp
                     var previous = RenderTexture.active;
                     try { RenderTexture.active = target; GL.Clear(true, true, Color.black); }
                     finally { RenderTexture.active = previous; }
-                    player.clip = result.IsSuccess ? successClip : failClip;
+                    player.clip = result.HasDeaths ? failClip : successClip;
                     player.controlledAudioTrackCount = (ushort)Math.Min(1, (int)player.clip.audioTrackCount);
                     if (player.controlledAudioTrackCount > 0) player.EnableAudioTrack(0, true);
                     aspect.aspectRatio = player.clip.height > 0 ? (float)player.clip.width / player.clip.height : 1;
@@ -101,7 +101,6 @@ namespace DoctorHelp
                     await FadeAsync(videoGroup, 0, videoFadeSeconds, lifetime.Token);
                     screen.enabled = false;
                     await newspaper.ShowAsync(result, lifetime.Token);
-                    await ShowTextAsync(newDayText, NewDaySeconds, false, lifetime.Token);
                 }
             }
             finally

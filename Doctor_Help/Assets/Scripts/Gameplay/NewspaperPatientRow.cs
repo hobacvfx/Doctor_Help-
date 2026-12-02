@@ -12,6 +12,7 @@ namespace DoctorHelp
         [SerializeField] private Text goldAmount;
         [SerializeField] private Text feedbackLabel;
         [SerializeField] private string jailedText = "Jailed";
+        [SerializeField] private string fineText = "Fine";
         [SerializeField] private NewspaperStarGraphic[] feedbackStars;
         [SerializeField] private ParticleSystem feedbackStarEffect;
         [SerializeField] private Color correctColor = new Color(.19f, .34f, .12f);
@@ -38,8 +39,10 @@ namespace DoctorHelp
             required.text = "<b>Required:</b> " + Format(patient.Required);
             action.text = "<b>Your action:</b> " + Format(patient.Action);
             feedbackText ??= feedbackLabel.text;
-            feedbackLabel.text = patient.IsJailed ? jailedText : feedbackText;
-            feedbackLabel.transform.parent.gameObject.SetActive(patient.IsJailed || patient.FeedbackStars.HasValue);
+            // Fined patients that still rate (walk-out, false report) keep their stars; "Fine" only replaces the stars
+            // for unreported Vampires/Zombies, who give no rating.
+            feedbackLabel.text = patient.IsJailed ? jailedText : patient.IsFined && !patient.FeedbackStars.HasValue ? fineText : feedbackText;
+            feedbackLabel.transform.parent.gameObject.SetActive(patient.IsJailed || patient.IsFined || patient.FeedbackStars.HasValue);
             ConfigureStars(patient.FeedbackStars, viewport);
             GoldDelta = patient.GoldDelta;
             goldAmount.color = GoldDelta > 0 ? correctColor : incorrectColor;

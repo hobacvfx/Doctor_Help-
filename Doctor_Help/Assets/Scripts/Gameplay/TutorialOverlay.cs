@@ -9,7 +9,10 @@ namespace DoctorHelp
         [SerializeField] private RectTransform hand, caption;
         [SerializeField] private Text instruction;
         [SerializeField] private Button reviewNext;
-        [SerializeField] private Color reviewMaskColor = new Color(0, 0, 0, .76f);
+        [SerializeField] private Color reviewMaskColor = new Color(0, 0, 0, .9f);
+        [Header("Focus opening (Canvas units)")]
+        [SerializeField, Min(0)] private float focusCornerRadius = 12;
+        [SerializeField, Min(0)] private float focusFeather = 18;
         [SerializeField, Min(.1f)] private float tapPeriod = 1.1f;
         [SerializeField, Min(0)] private float tapTravel = 15;
         [SerializeField] private AnimationCurve tapPose = AnimationCurve.EaseInOut(0, 0, 1, 1);
@@ -30,7 +33,39 @@ namespace DoctorHelp
         private bool dimmed;
         private bool draggingPreview;
         private float dragStartedAt;
+        private Material focusRenderMaterial, focusSourceMaterial;
+        private static readonly int FocusStyle = Shader.PropertyToID("_FocusStyle");
         internal bool ReviewConfirmed { get; private set; }
+
+        // Clone the final UI material, including any parent stencil settings. Never modify
+        // the prefab's shared asset or Unity's cached stencil material.
+        protected override void UpdateMaterial()
+        {
+            base.UpdateMaterial();
+            if (!IsActive()) return;
+            var source = base.materialForRendering;
+            if (source == null || !source.HasProperty(FocusStyle)) return;
+            if (focusRenderMaterial == null || focusSourceMaterial != source)
+            {
+                ReleaseFocusMaterial();
+                focusSourceMaterial = source;
+                focusRenderMaterial = new Material(source) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            focusRenderMaterial.SetVector(FocusStyle,
+                new Vector4(Mathf.Max(0, focusCornerRadius), Mathf.Max(0, focusFeather), 0, 0));
+            canvasRenderer.SetMaterial(focusRenderMaterial, 0);
+        }
+
+        private void ReleaseFocusMaterial()
+        {
+            if (focusRenderMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(focusRenderMaterial);
+                else DestroyImmediate(focusRenderMaterial);
+            }
+            focusRenderMaterial = null;
+            focusSourceMaterial = null;
+        }
 
         protected override void OnEnable()
         {
@@ -45,14 +80,23 @@ namespace DoctorHelp
             dimmed = false;
             draggingPreview = false;
             base.OnDisable();
+            ReleaseFocusMaterial();
+        }
+
+        protected override void OnDestroy()
+        {
+            ReleaseFocusMaterial();
+            base.OnDestroy();
         }
 
         private void ConfirmReview() => ReviewConfirmed = reviewing;
 
-        private void SetReview(bool enabled)
+        private TutorialAction? reviewAction;
+        private void SetReview(bool enabled, TutorialAction? action = null)
         {
-            if (reviewing == enabled) return;
+            if (reviewing == enabled && (!enabled || reviewAction == action)) return;
             reviewing = enabled;
+            reviewAction = enabled ? action : null;
             ReviewConfirmed = false;
             if (reviewNext != null) reviewNext.gameObject.SetActive(enabled);
             SetVerticesDirty();
@@ -64,7 +108,8 @@ namespace DoctorHelp
         {
             this.readingArea = readingArea;
             gameObject.SetActive(true);
-            SetReview(step.Action == TutorialAction.ReviewSymptoms || step.Action == TutorialAction.ExplainStain);
+            SetReview(step.Action == TutorialAction.ReviewSymptoms || step.Action == TutorialAction.ExplainStain ||
+                step.Action == TutorialAction.ExplainXrayPower || step.Action == TutorialAction.ExplainDiscoveredSymptoms, step.Action);
             SetDimmed(step.Action == TutorialAction.SelectClean);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenBounds.min, null, out var min);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenBounds.max, null, out var max);
@@ -192,6 +237,21 @@ namespace DoctorHelp
             {
                 AddQuad(mesh, bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMax);
             }
+            else if (material != null && material.HasProperty(FocusStyle) && opening.width > 0 && opening.height > 0)
+            {
+                // Four solid strips and one local SDF patch, with no overlapping alpha
+                // at their seams. UI progress rings retain ordinary vertex colors.
+                float feather = Mathf.Max(0, focusFeather);
+                var patch = Rect.MinMaxRect(Mathf.Max(bounds.xMin, opening.xMin - feather),
+                    Mathf.Max(bounds.yMin, opening.yMin - feather),
+                    Mathf.Min(bounds.xMax, opening.xMax + feather),
+                    Mathf.Min(bounds.yMax, opening.yMax + feather));
+                AddQuad(mesh, bounds.xMin, bounds.yMin, bounds.xMax, patch.yMin);
+                AddQuad(mesh, bounds.xMin, patch.yMax, bounds.xMax, bounds.yMax);
+                AddQuad(mesh, bounds.xMin, patch.yMin, patch.xMin, patch.yMax);
+                AddQuad(mesh, patch.xMax, patch.yMin, bounds.xMax, patch.yMax);
+                AddQuad(mesh, patch.xMin, patch.yMin, patch.xMax, patch.yMax, true);
+            }
             else
             {
                 AddQuad(mesh, bounds.xMin, bounds.yMin, bounds.xMax, opening.yMin);
@@ -229,16 +289,31 @@ namespace DoctorHelp
             }
         }
 
-        private void AddQuad(VertexHelper mesh, float left, float bottom, float right, float top)
+        private void AddQuad(VertexHelper mesh, float left, float bottom, float right, float top, bool focus = false)
         {
+            if (right <= left || top <= bottom) return;
             int first = mesh.currentVertCount;
             Color tint = reviewing || dimmed ? reviewMaskColor : color;
-            mesh.AddVert(new Vector3(left, bottom), tint, Vector2.zero);
-            mesh.AddVert(new Vector3(left, top), tint, Vector2.zero);
-            mesh.AddVert(new Vector3(right, top), tint, Vector2.zero);
-            mesh.AddVert(new Vector3(right, bottom), tint, Vector2.zero);
+            AddMaskVertex(mesh, new Vector2(left, bottom), tint, focus);
+            AddMaskVertex(mesh, new Vector2(left, top), tint, focus);
+            AddMaskVertex(mesh, new Vector2(right, top), tint, focus);
+            AddMaskVertex(mesh, new Vector2(right, bottom), tint, focus);
             mesh.AddTriangle(first, first + 1, first + 2);
             mesh.AddTriangle(first, first + 2, first + 3);
+        }
+
+        private void AddMaskVertex(VertexHelper mesh, Vector2 position, Color tint, bool focus)
+        {
+            var vertex = UIVertex.simpleVert;
+            vertex.position = position;
+            vertex.color = tint;
+            // All four UV0 components are part of the default Canvas vertex stream.
+            // No additional Canvas shader channels or per-frame allocations needed.
+            vertex.uv0 = focus
+                ? new Vector4(position.x - opening.center.x, position.y - opening.center.y,
+                    opening.width * .5f, opening.height * .5f)
+                : Vector4.zero;
+            mesh.AddVert(vertex);
         }
     }
 }

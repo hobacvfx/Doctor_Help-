@@ -60,7 +60,7 @@ namespace DoctorHelp
                 symptoms.Find(noHeartbeatSymptomId) == null || rapidHeartbeatSymptomId == slowHeartbeatSymptomId ||
                 rapidHeartbeatSymptomId == noHeartbeatSymptomId || slowHeartbeatSymptomId == noHeartbeatSymptomId)
                 throw new InvalidOperationException("Heartbeat symptom mappings are missing, duplicated or no longer valid.");
-            var ranges = RangesFor(npc.Difficulty);
+            var ranges = RangesFor(npc.DiseaseCount); // BPM ranges follow the number of diseases (1–4).
             if (!npc.HasSickness) return ranges.normal.Sample(randomUnit);
             var resolvedSymptoms = NpcMedicalConditions.Resolve(npc.SicknessIds, medicalData);
             bool rapid = false, slow = false, none = false;

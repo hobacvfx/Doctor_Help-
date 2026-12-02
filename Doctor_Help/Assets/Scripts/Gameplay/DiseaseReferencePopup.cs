@@ -15,7 +15,13 @@ namespace DoctorHelp
         [SerializeField] private VerticalLayoutGroup listLayout;
         [SerializeField] private Button closeButton, outsideButton;
         [SerializeField] private Text countText, errorText;
-        [SerializeField, Min(6)] private int visibleRows = 6;
+        [Tooltip("CURRENT PATIENT card (fixed, outside the scrolling list).")]
+        [SerializeField] private DoctorBookPatientCard patientCard;
+        [Tooltip("Sepia NPC portraits (same catalogue as the newspaper).")]
+        [SerializeField] private NewspaperPortraitCatalog portraits;
+        [Tooltip("Rows that share the ALL SICKNESS viewport height; rows never get shorter than the minimum, the list scrolls instead.")]
+        [SerializeField, Min(1)] private int visibleRows = 5;
+        [SerializeField, Min(20)] private float minimumRowHeight = 84;
         [SerializeField] private string countFormat = "{0} conditions  •  Scroll to browse";
         [SerializeField] private string unavailableMessage = "The casebook is unavailable.";
         private readonly List<DiseaseReferenceRow> rows = new List<DiseaseReferenceRow>();
@@ -25,6 +31,8 @@ namespace DoctorHelp
         public bool IsOpen => gameObject.activeSelf;
         internal Button CloseButton => closeButton;
         internal RectTransform ReadingArea => scroll.viewport;
+        internal RectTransform TutorialPatientSymptoms => IsOpen && patientCard != null && patientCard.gameObject.activeInHierarchy
+            ? (RectTransform)patientCard.transform : null;
 
         internal RectTransform TutorialDisease(string id, bool reveal)
         {
@@ -74,13 +82,33 @@ namespace DoctorHelp
         public void Close() => PopupAnimation.Hide(gameObject);
         private void OnEnable()
         {
-            if (clues != null) { clues.Changed += RefreshClues; clues.Acknowledge(); }
+            if (clues != null) { clues.Changed += RefreshPatient; clues.Acknowledge(); }
             Refresh();
+            RefreshPatient();
         }
-        private void RefreshClues() { foreach (var row in rows) if (row != null) row.RefreshDiscovery(); }
+        // CURRENT PATIENT shows only symptoms whose flights have reached the book in this consultation.
+        private void RefreshPatient()
+        {
+            if (patientCard == null) return;
+            if (clues != null) clues.Sync();
+            var patient = clues != null ? clues.CurrentPatient : null;
+            if (patient == null || patient.Definition == null || medicalData == null || medicalData.SymptomProfile == null)
+            {
+                patientCard.Clear();
+                return;
+            }
+            var names = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string id in clues.CollectedSymptoms)
+            {
+                var symptom = seen.Add(id) ? medicalData.SymptomProfile.Find(id) : null;
+                if (symptom != null && !string.IsNullOrWhiteSpace(symptom.DisplayName)) names.Add(symptom.DisplayName);
+            }
+            patientCard.Show(portraits != null ? portraits.Find(patient.Definition.Id) : null, names);
+        }
         private void OnDisable()
         {
-            if (clues != null) clues.Changed -= RefreshClues;
+            if (clues != null) clues.Changed -= RefreshPatient;
             if (scroll != null) { lastScrollPosition = scroll.verticalNormalizedPosition; scroll.StopMovement(); }
         }
         public void Refresh()
@@ -119,7 +147,7 @@ namespace DoctorHelp
         private void FitRows()
         {
             viewportSize = scroll.viewport.rect.size;
-            float height = Mathf.Max(1, (viewportSize.y - listLayout.padding.vertical - listLayout.spacing * (visibleRows - 1)) / Mathf.Max(6, visibleRows));
+            float height = Mathf.Max(minimumRowHeight, (viewportSize.y - listLayout.padding.vertical - listLayout.spacing * (visibleRows - 1)) / Mathf.Max(1, visibleRows));
             foreach (var row in rows)
             {
                 var element = row.GetComponent<LayoutElement>();

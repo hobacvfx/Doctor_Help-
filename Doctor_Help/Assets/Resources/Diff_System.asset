@@ -14,18 +14,83 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.DifficultyProfile
   successStreak: 2
   progress1:
-    diff2: 0
+    diff2: 16.5
     diff3: 0
     diff4: 0
+    diff5: 0
+    diff6: 0
+    diff7: 0
+    diff8: 0
   progress2:
-    diff2: 50
-    diff3: 0
-    diff4: 0
-  progress3:
     diff2: 50
     diff3: 30
     diff4: 0
-  progress4:
-    diff2: 35
-    diff3: 35
+    diff5: 0
+    diff6: 0
+    diff7: 0
+    diff8: 0
+  progress3:
+    diff2: 30
+    diff3: 40
     diff4: 30
+    diff5: 0
+    diff6: 0
+    diff7: 0
+    diff8: 0
+  progress4:
+    diff2: 10
+    diff3: 25
+    diff4: 35
+    diff5: 30
+    diff6: 0
+    diff7: 0
+    diff8: 0
+  progress5:
+    diff2: 0
+    diff3: 15
+    diff4: 35
+    diff5: 30
+    diff6: 20
+    diff7: 0
+    diff8: 0
+  progress6:
+    diff2: 0
+    diff3: 0
+    diff4: 15
+    diff5: 35
+    diff6: 30
+    diff7: 20
+    diff8: 0
+  progress7:
+    diff2: 0
+    diff3: 0
+    diff4: 0
+    diff5: 15
+    diff6: 35
+    diff7: 30
+    diff8: 20
+  progress8:
+    diff2: 0
+    diff3: 0
+    diff4: 0
+    diff5: 0
+    diff6: 22.22
+    diff7: 38.89
+    diff8: 38.89
+  npcPatience:
+  - minSeconds: 80
+    maxSeconds: 100
+  - minSeconds: 60
+    maxSeconds: 80
+  - minSeconds: 70
+    maxSeconds: 90
+  - minSeconds: 50
+    maxSeconds: 70
+  - minSeconds: 60
+    maxSeconds: 80
+  - minSeconds: 45
+    maxSeconds: 70
+  - minSeconds: 60
+    maxSeconds: 80
+  - minSeconds: 30
+    maxSeconds: 55

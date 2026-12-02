@@ -32,6 +32,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Endday_Cutscene.unity
     guid: 384179bdb68818a4bb00d87f8a0a7ff0
+  - enabled: 1
+    path: Assets/Scenes/DiningRoom.unity
+    guid: 6c3e0d716865e1f498268a9e0d00ac88
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

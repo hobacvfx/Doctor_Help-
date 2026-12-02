@@ -32,6 +32,8 @@ namespace DoctorHelp
 
         internal void Show(Rect bounds, TutorialStep step, string medicineId)
         {
+            // Finish the scan before the explanation so a held finger cannot keep spending power.
+            if (step.Action == TutorialAction.ExplainXrayPower) examination.ClearSelection();
             Rect? readingArea = step.Action == TutorialAction.CloseDoctorBook ? ScreenBounds(book.ReadingArea) : null;
             var row = step.Action == TutorialAction.SelectMedicine ? gameplay.PillPopup?.MedicineList.TutorialRow(medicineId) : null;
             Rect? captionAvoidanceArea = row != null ? ScreenBounds((RectTransform)row.transform) : null;
@@ -44,7 +46,8 @@ namespace DoctorHelp
                 dragTo = gameplay.PillPopup.GivenMedicines.ScreenCenter;
             }
             overlay.Present(bounds, step, readingArea, captionAvoidanceArea,
-                showHand: step.Action != TutorialAction.ReviewSymptoms && !gameplay.PillPopup.IsDragging,
+                showHand: step.Action != TutorialAction.ReviewSymptoms && step.Action != TutorialAction.ExplainDiscoveredSymptoms && step.Action != TutorialAction.ExplainXrayPower &&
+                    !gameplay.PillPopup.IsDragging,
                 dragTo: dragTo);
         }
         internal void Hide()
@@ -76,6 +79,8 @@ namespace DoctorHelp
                 case TutorialAction.SelectTool: return examination.IsSelected(step.Tool);
                 case TutorialAction.OpenDoctorBook: return book != null && book.IsOpen;
                 case TutorialAction.ReviewSymptoms: return overlay.ReviewConfirmed;
+                case TutorialAction.ExplainDiscoveredSymptoms: return overlay.ReviewConfirmed;
+                case TutorialAction.ExplainXrayPower: return overlay.ReviewConfirmed;
                 case TutorialAction.CloseDoctorBook: return book != null && !book.IsOpen;
                 case TutorialAction.OpenTreatment: return gameplay.PillPopup.gameObject.activeInHierarchy;
                 case TutorialAction.SelectMedicine: return gameplay.PillPopup.SelectedMedicineIds.Contains(medicineId) ||
@@ -129,6 +134,10 @@ namespace DoctorHelp
             worldTarget = null;
             switch (step.Action)
             {
+                case TutorialAction.ExplainXrayPower:
+                    var station = examination != null ? examination.GetTool(ExaminationToolKind.Xray) : null;
+                    return station != null && station.TryGetComponent<XrayStationDisplay>(out var display) &&
+                        display.TryGetElectricityBounds(examination.TargetCamera, out bounds);
                 case TutorialAction.SelectTool:
                 case TutorialAction.OpenDoctorBook:
                     if (examination == null || !examination.IsAvailable || loop.IsTransitioning) return false;
@@ -151,6 +160,11 @@ namespace DoctorHelp
                     var disease = book != null ? book.TutorialDisease(plan.SicknessId, reveal) : null;
                     if (disease == null) return false;
                     bounds = ScreenBounds(disease);
+                    return bounds.width > 0 && bounds.height > 0;
+                case TutorialAction.ExplainDiscoveredSymptoms:
+                    var symptoms = book != null ? book.TutorialPatientSymptoms : null;
+                    if (symptoms == null) return false;
+                    bounds = ScreenBounds(symptoms);
                     return bounds.width > 0 && bounds.height > 0;
                 case TutorialAction.SelectMedicine:
                     return Ui(gameplay.PillPopup?.MedicineList.TutorialButton(plan.MedicineId, reveal), out bounds);

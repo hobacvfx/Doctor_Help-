@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 5394831557702650459}
   - component: {fileID: 3062686707106327722}
   - component: {fileID: 7733067053169323360}
+  - component: {fileID: 2753430834765814788}
   m_Layer: 5
   m_Name: Amount
   m_TagString: Untagged
@@ -116,6 +117,23 @@ MonoBehaviour:
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 100
+--- !u!114 &2753430834765814788
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 498486144825121620}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8160961f86d042a39554b1cba08870ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.DecreasingAmountText
+  label: {fileID: 7733067053169323360}
+  countSeconds: 0.35
+  restoreSeconds: 0.25
+  enlargedScale: 1.3
+  decreaseColor: {r: 1, g: 0.16, b: 0.1, a: 1}
 --- !u!1 &617109357970210787
 GameObject:
   m_ObjectHideFlags: 0
@@ -1233,6 +1251,7 @@ MonoBehaviour:
   day: {fileID: 3425861456929140230}
   water: {fileID: 6187639305198885765}
   electricity: {fileID: 7733067053169323360}
+  electricityDecrease: {fileID: 2753430834765814788}
   settingsButton: {fileID: 1400704051295952588}
   settings: {fileID: 4446112403517055778}
   flightLayer: {fileID: 3571617039286321506}

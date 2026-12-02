@@ -1,0 +1,138 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59ff662e5e782304286a5921aad7eabd, type: 3}
+  m_Name: DinnerCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.DinnerCatalog
+  initialHunger: 7
+  initialHealth: 7
+  dailyHungerBase: 1.25
+  dailyPerElapsedDay: 0.05
+  illnessBaseChance: 0.1
+  illnessChancePerDay: 0.005
+  illnessMaxChance: 0.6
+  illnessBaseLoss: 0.5
+  illnessLossPerDay: 0.1
+  illnessMaxLoss: 4
+  recoveryFullHealthDays: 2
+  autoPrice: 1
+  goldPerHalfHunger: 20
+  goldPerHalfHealth: 40
+  medicineSlotBelowHealth: 8
+  supplies:
+  - id: dinner-poor-bread
+    displayName: Poor Man's Bread
+    kind: 0
+    hungerGain: 1
+    healthGain: 0
+    price: 40
+    description: Reduces Hunger by 1.
+    icon: {fileID: 21300000, guid: dbaba17f904942946b666854e93f744e, type: 3}
+    initialQuantity: 0
+  - id: dinner-potato
+    displayName: Potato
+    kind: 0
+    hungerGain: 0.75
+    healthGain: 0
+    price: 30
+    description: Reduces Hunger by 0.75.
+    icon: {fileID: 21300000, guid: 3757c5a2deb314549a723dcd7d319c9b, type: 3}
+    initialQuantity: 15
+  - id: dinner-cake
+    displayName: Cake
+    kind: 0
+    hungerGain: 2
+    healthGain: 0
+    price: 80
+    description: Reduces Hunger by 2.
+    icon: {fileID: 21300000, guid: 59230e4a7e4d910408ac01fd4671c166, type: 3}
+    initialQuantity: 0
+  - id: dinner-premium-bread
+    displayName: Fine Bread
+    kind: 0
+    hungerGain: 1.5
+    healthGain: 0
+    price: 60
+    description: Reduces Hunger by 1.5.
+    icon: {fileID: 21300000, guid: 92abdb7562dce4c4e9448d93aac729b4, type: 3}
+    initialQuantity: 0
+  - id: dinner-spaghetti
+    displayName: Spaghetti
+    kind: 0
+    hungerGain: 1.75
+    healthGain: 0
+    price: 70
+    description: Reduces Hunger by 1.75.
+    icon: {fileID: 21300000, guid: 8e8a44c0ec8130c429f3d6188d69b43b, type: 3}
+    initialQuantity: 0
+  - id: dinner-fruit-plate
+    displayName: Fruit Plate
+    kind: 0
+    hungerGain: 2.25
+    healthGain: 0
+    price: 90
+    description: Reduces Hunger by 2.25.
+    icon: {fileID: 21300000, guid: 718cd9b333416b848bc14c74058a7e96, type: 3}
+    initialQuantity: 0
+  - id: dinner-soup
+    displayName: Hot Soup
+    kind: 0
+    hungerGain: 1.25
+    healthGain: 0
+    price: 50
+    description: Reduces Hunger by 1.25.
+    icon: {fileID: 21300000, guid: ad78408945e41624788ab7ba3797b941, type: 3}
+    initialQuantity: 0
+  - id: dinner-turkey
+    displayName: Roast Turkey
+    kind: 0
+    hungerGain: 2.5
+    healthGain: 0
+    price: 100
+    description: Reduces Hunger by 2.5.
+    icon: {fileID: 21300000, guid: a46b7a6a04d6f404bada5d4bde8e6ded, type: 3}
+    initialQuantity: 0
+  - id: dinner-squirrel
+    displayName: Burnt Squirrel
+    kind: 0
+    hungerGain: 0.5
+    healthGain: 0
+    price: 20
+    description: Reduces Hunger by 0.5.
+    icon: {fileID: 21300000, guid: 7a91983ecb7ef5b4cbc94920013756b6, type: 3}
+    initialQuantity: 1
+  - id: dinner-antibiotic
+    displayName: Antibiotic
+    kind: 1
+    hungerGain: 0
+    healthGain: 3
+    price: 240
+    description: Restores 3 Health.
+    icon: {fileID: 21300000, guid: 11d14ac6a01394b4a84805eba190380f, type: 3}
+    initialQuantity: 0
+  - id: dinner-ginseng
+    displayName: Ginseng
+    kind: 1
+    hungerGain: 0
+    healthGain: 2
+    price: 160
+    description: Restores 2 Health.
+    icon: {fileID: 21300000, guid: ba3e05e37b1c0e142b39a4b5eb694262, type: 3}
+    initialQuantity: 0
+  - id: dinner-supplements
+    displayName: Supplements
+    kind: 1
+    hungerGain: 0
+    healthGain: 1
+    price: 80
+    description: Restores 1 Health.
+    icon: {fileID: 21300000, guid: aeba7c2e1f1bfa04ca6ba5457fd5d479, type: 3}
+    initialQuantity: 0

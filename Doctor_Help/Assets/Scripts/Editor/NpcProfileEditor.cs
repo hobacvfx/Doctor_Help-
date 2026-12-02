@@ -100,8 +100,15 @@ namespace DoctorHelp.Editor
                 EditorGUILayout.PropertyField(entry.FindPropertyRelative("prefab"), new GUIContent("Prefab"));
             }
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("npcName"), new GUIContent("Tên NPC"));
-            int difficulty = entry.FindPropertyRelative("sicknessIds").arraySize;
-            EditorGUILayout.LabelField("Diff", difficulty == 0 ? "Chưa gán bệnh" : difficulty.ToString());
+            int diseaseCount = entry.FindPropertyRelative("sicknessIds").arraySize;
+            var officeDiff = entry.FindPropertyRelative("officeDifficulty");
+            EditorGUILayout.PropertyField(officeDiff, new GUIContent("Diff (Office)",
+                "Diff 1/2 = 1 bệnh, 3/4 = 2 bệnh, 5/6 = 3 bệnh, 7/8 = 4 bệnh. Hai Diff cùng số bệnh chỉ khác thời gian kiên nhẫn (Diff_System)."));
+            if (diseaseCount == 0)
+                EditorGUILayout.HelpBox("Chưa gán bệnh: NPC không vào nhóm Office.", MessageType.Warning);
+            else if (DifficultyProfile.DiseasesFor(officeDiff.intValue) != diseaseCount)
+                EditorGUILayout.HelpBox($"Diff {officeDiff.intValue} cần {DifficultyProfile.DiseasesFor(officeDiff.intValue)} bệnh nhưng NPC có {diseaseCount}. " +
+                    $"Office tạm dùng Diff {Mathf.Min(2 * diseaseCount - 1, DifficultyProfile.MaxNpcDifficulty)}; chọn Diff {2 * diseaseCount - 1} hoặc {2 * diseaseCount}.", MessageType.Error);
             EditorGUILayout.PropertyField(entry.FindPropertyRelative("difficulty"),
                 new GUIContent("Độ khó đuổi ma", "Điều khiển số lượng và tốc độ ma trong Office."));
             var dialogue = entry.FindPropertyRelative("dialogueAsset");
@@ -183,7 +190,7 @@ namespace DoctorHelp.Editor
             try { NpcMedicalConditions.Resolve(selected, profile.AllSickness); }
             catch (InvalidOperationException error) { EditorGUILayout.HelpBox(error.Message, MessageType.Error); }
             if (profile.AllSickness == null) EditorGUILayout.HelpBox("Gán AllSickness để chọn bệnh.", MessageType.Warning);
-            EditorGUILayout.HelpBox("Diff bằng số bệnh đã gán. Office dùng NPC có 1–4 bệnh tương thích.", MessageType.Info);
+            EditorGUILayout.HelpBox("Office dùng NPC có 1–4 bệnh tương thích. Diff (Office) phải khớp số bệnh: 1–2 → 1 bệnh, 3–4 → 2, 5–6 → 3, 7–8 → 4.", MessageType.Info);
         }
 
         private void DrawSicknessSlot(SerializedProperty diseases, SerializedProperty sickness, int slot, NpcProfile profile)

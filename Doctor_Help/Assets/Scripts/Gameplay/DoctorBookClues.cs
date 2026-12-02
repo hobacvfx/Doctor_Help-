@@ -43,8 +43,14 @@ namespace DoctorHelp
         private MagnifierLens lens;
         private Vector3 bookScale;
         private bool paused, unfocused;
+        // Raised when the consultation changes or a clue's flight reaches the book (collected), never at detection.
         public event Action Changed;
         public bool IsDiscovered(string id)=>journal.Contains(id);
+        // Collected symptom IDs of the current consultation, in arrival order. Empty without a patient.
+        public IReadOnlyList<string> CollectedSymptoms=>journal.Collected;
+        public PatientExaminationProfile CurrentPatient=>patient;
+        internal ConsultationClueJournal Journal=>journal;
+        internal void Sync()=>SyncPatient();
         public bool HasUnread=>journal.Unread;
         public ExaminationClueCatalog Catalog=>catalog;
 
@@ -91,12 +97,12 @@ namespace DoctorHelp
             if(!selection.IsUsingXray||lens==null||!lens.isActiveAndEnabled||!lens.IsConfigured){ResetXrayHolds();return;}
             foreach(var target in targets)
             {
-                if(journal.Contains(target.Id))continue;
+                if(journal.IsKnown(target.Id))continue;
                 SpriteRenderer seen=null;
                 foreach(var r in target.Renderers)if(r!=null&&r.enabled&&r.gameObject.activeInHierarchy&&r.sprite!=null&&lens.Covers(selection.TargetCamera,r.bounds.center)){seen=r;break;}
                 if(Hold(target.Id).Advance(seen!=null,Time.deltaTime,xraySeconds))Discover(target.Id,seen.bounds.center,null,seen,null,null);
             }
-            if(bone!=null&&bone.HasFracture&&!journal.Contains(bone.ClueSymptomId))
+            if(bone!=null&&bone.HasFracture&&!journal.IsKnown(bone.ClueSymptomId))
             {
                 bool visible=false;Vector3 point=default;var r=bone.ClueRenderer;
                 if(r!=null&&r.enabled&&r.gameObject.activeInHierarchy)foreach(var uv in cracks){point=BoneClueMask.WorldPoint(r,uv);if(lens.Covers(selection.TargetCamera,point)){visible=true;break;}}
@@ -120,7 +126,7 @@ namespace DoctorHelp
             if(count>0){var last=info.characterInfo[count-1];end=last.index+last.stringLength;}
             foreach(var match in dialogueMatches)
             {
-                if(journal.Contains(match.id)||match.start+match.length>end)continue;
+                if(journal.IsKnown(match.id)||match.start+match.length>end)continue;
                 Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity),max=new Vector3(float.NegativeInfinity,float.NegativeInfinity,float.NegativeInfinity);bool visible=false;
                 for(int i=0;i<count;i++){var ch=info.characterInfo[i];if(ch.index<match.start||ch.index>=match.start+match.length||!ch.isVisible)continue;min=Vector3.Min(min,text.transform.TransformPoint(ch.bottomLeft));max=Vector3.Max(max,text.transform.TransformPoint(ch.topRight));visible=true;}
                 if(visible)Discover(match.id,(min+max)*.5f,null,null,match.caption,text.font);
@@ -132,15 +138,23 @@ namespace DoctorHelp
             foreach(var entry in catalog.Entries)if(entry.measurement==kind&&present.Contains(entry.symptomId))Discover(entry.symptomId,position,kind==ClueMeasurement.Temperature?thermometerIcon:heartIcon,null,null,null);
         }
         internal float HeartbeatSeconds=>heartbeatSeconds;
+        // Detection only reserves the clue (pending). It is collected - and shown in the book - when its
+        // flight reports arrival, for the consultation captured here; a cancelled flight frees it again.
         private void Discover(string id,Vector3 world,Sprite icon,SpriteRenderer visual,string caption,TMP_FontAsset font)
         {
-            if(!present.Contains(id)||!journal.Discover(patient.ConsultationId,id))return;
-            Changed?.Invoke();
-            if(flightPrefab==null||feedbackRoot==null||book==null)return;
+            string consultation=patient!=null?patient.ConsultationId:null;
+            if(!present.Contains(id)||!journal.BeginPending(consultation,id))return;
+            if(flightPrefab==null||feedbackRoot==null||book==null||selection==null||selection.TargetCamera==null){Arrived(consultation,id);return;}
+            ClueFlight flight=null;
             var capture=visual!=null&&spriteCapture!=null?spriteCapture.Capture(visual):null;
-            var flight=Instantiate(flightPrefab,feedbackRoot,false);
-            flight.Begin(selection.TargetCamera.WorldToScreenPoint(world),()=>selection.TargetCamera.WorldToScreenPoint(book.bounds.center),icon,capture,caption,font);
+            try{flight=Instantiate(flightPrefab,feedbackRoot,false);}
+            catch{if(capture!=null)RenderTexture.ReleaseTemporary(capture);journal.Cancel(consultation,id);throw;}
+            // The flight owns the capture from here and releases it whether it arrives or is cancelled.
+            flight.Begin(selection.TargetCamera.WorldToScreenPoint(world),()=>selection.TargetCamera.WorldToScreenPoint(book.bounds.center),icon,capture,caption,font,
+                ()=>Arrived(consultation,id),()=>Cancelled(consultation,id));
         }
+        private void Arrived(string consultation,string id){if(this!=null&&journal.Commit(consultation,id))Changed?.Invoke();}
+        private void Cancelled(string consultation,string id){if(this!=null)journal.Cancel(consultation,id);}
         private void OnApplicationPause(bool value){paused=value;if(value)ResetXrayHolds();}
         private void OnApplicationFocus(bool value){unfocused=!value;if(!value)ResetXrayHolds();}
         private void OnDisable(){ResetNotice();if(feedbackRoot!=null)foreach(var flight in feedbackRoot.GetComponentsInChildren<ClueFlight>(true))Destroy(flight.gameObject);}

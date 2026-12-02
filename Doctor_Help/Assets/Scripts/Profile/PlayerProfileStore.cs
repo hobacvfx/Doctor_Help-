@@ -70,11 +70,29 @@ namespace DoctorHelp
             JsonUtility.FromJsonOverwrite(json, profile);
             if (profile.schemaVersion > PlayerProfileData.CurrentSchemaVersion)
                 throw new NotSupportedException("Profile was saved by a newer game version.");
-            if (profile.schemaVersion == 1)
-                profile.schemaVersion = PlayerProfileData.CurrentSchemaVersion;
+            if (profile.schemaVersion >= 1 && profile.schemaVersion < PlayerProfileData.CurrentSchemaVersion)
+                MigrateToCurrent(profile);
             if (!profile.IsValid())
                 throw new InvalidDataException("Invalid player profile: " + path);
             return profile;
+        }
+
+        // Explicit, idempotent upgrade of older saves. Nothing existing is reset; only new fields get defaults.
+        // Schema 1 → 2 added no stored fields. Schema 3 adds Dinner: both people start at Hunger/Health 7 (no
+        // retroactive decay for days played before Dinner existed), no evening in progress, and the starter
+        // supplies are granted once afterwards by PlayerProfileService (dinnerStarterGranted stays false here).
+        internal static void MigrateToCurrent(PlayerProfileData profile)
+        {
+            if (profile.schemaVersion < 3)
+            {
+                profile.playerHunger = profile.playerHealth = PlayerProfileData.DefaultFamilyStat;
+                profile.wifeHunger = profile.wifeHealth = PlayerProfileData.DefaultFamilyStat;
+                profile.dinnerItems ??= new System.Collections.Generic.List<DinnerItemStock>();
+                profile.dinnerItems.Clear();
+                profile.dinnerStarterGranted = false;
+                profile.dinner = new DinnerEvening();
+            }
+            profile.schemaVersion = PlayerProfileData.CurrentSchemaVersion;
         }
 
         private static string Serialize(PlayerProfileData profile)

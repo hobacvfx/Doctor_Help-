@@ -9,7 +9,8 @@ namespace DoctorHelp.Editor
     public static class NpcBatchGenerator
     {
         public static IReadOnlyList<GameObject> Generate(GameObject template, NpcProfile profile,
-            NpcCatalog catalog, int firstSeed, int count, bool keepLockedSlots = false, int difficulty = 0)
+            NpcCatalog catalog, int firstSeed, int count, bool keepLockedSlots = false, int difficulty = 0,
+            int officeDifficulty = 0)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Dừng Play Mode trước khi tạo NPC.");
@@ -95,9 +96,14 @@ namespace DoctorHelp.Editor
                     entry.FindPropertyRelative("npcName").stringValue = prefab.name;
                     entry.FindPropertyRelative("dialogueAsset").objectReferenceValue = null;
                     entry.FindPropertyRelative("difficulty").intValue = 1;
-                    NpcSicknessAssignment.Write(entry, compatibleSets == null
+                    var ids = compatibleSets == null
                         ? NpcSicknessAssignment.Create(profile, random)
-                        : compatibleSets[random.Next(compatibleSets.Count)]);
+                        : (IReadOnlyList<string>)compatibleSets[random.Next(compatibleSets.Count)];
+                    NpcSicknessAssignment.Write(entry, ids);
+                    // `difficulty` = number of diseases; `officeDifficulty` picks Diff 1–8 (0 = longer-patience Diff of that count).
+                    entry.FindPropertyRelative("officeDifficulty").intValue =
+                        officeDifficulty > 0 && DifficultyProfile.DiseasesFor(officeDifficulty) == ids.Count
+                            ? officeDifficulty : 2 * ids.Count - 1;
                 }
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 if (catalog != null)

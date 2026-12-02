@@ -14,7 +14,7 @@ namespace DoctorHelp
         [SerializeField] private Renderer[] lights = System.Array.Empty<Renderer>();
         [SerializeField, Min(0f)] private float lowPower = .5f;
         [Tooltip("Seconds between flickers while electricity is low.")]
-        [SerializeField] private Vector2 flickerInterval = new Vector2(2f, 5f);
+        [SerializeField] private Vector2 flickerInterval = new Vector2(20f, 20f);
         [SerializeField, Min(.05f)] private float flickerSeconds = .35f;
         [Tooltip("Lowest Power reached during a flicker.")]
         [SerializeField, Min(0f)] private float flickerFloor = .05f;
