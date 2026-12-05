@@ -64,6 +64,30 @@ namespace DoctorHelp
         public bool Clean => IsLoaded && Data.clean;
         internal bool ShopsOpen => IsLoaded && CurrentDay >= 2;
         internal MainObjective CurrentMainObjective => Data.mainObjective;
+        internal bool MainObjectiveReady => IsLoaded && Data.mainObjectiveReady;
+        internal int MainObjectiveEarned => Data.mainObjectiveEarned;
+        internal bool MainQuestRewardAnimating { get; private set; }
+        private float mainQuestFlightDeadline;
+        internal void RecordMainQuestWork()
+        {
+            if (!IsLoaded || Data.mainObjective != MainObjective.Q001 || Data.mainObjectiveReady) return;
+            MainObjectives.WorkClicked(Data);
+            Commit();
+        }
+        internal bool ClaimMainQuestReward()
+        {
+            if (!IsLoaded || MainQuestRewardAnimating || !MainObjectives.Claim(Data, OwnedReceptionistLevel(Data))) return false;
+            MainQuestRewardAnimating = true;
+            mainQuestFlightDeadline = Time.unscaledTime + 5f;
+            Commit();
+            return true;
+        }
+        internal void FinishMainQuestRewardFlight()
+        {
+            if (!MainQuestRewardAnimating) return;
+            MainQuestRewardAnimating = false;
+            NotifyChanged();
+        }
         internal WalterQuest WalterContract => Data.walterQuest;
         private ClinicRankingsCatalog clinicRankings;
         public int DiffProgress => Data.diffProgress;
@@ -199,13 +223,31 @@ namespace DoctorHelp
         {
             if (!IsLoaded || amount <= 0) return;
             Data.electricity = checked(Data.electricity + amount);
+            MainObjectives.RecordEarnings(Data, CurrencyKind.Electricity, amount);
             Commit();
+        }
+
+        internal int MiniGeneratorUsesLeft => IsLoaded ? Data.MiniGeneratorUsesLeft : 0;
+
+        // A finished Mini Generator round: its electricity (may be 0) and, unless it was the tutorial's free round,
+        // one daily use are saved together, so a round can neither be lost nor replayed by quitting.
+        internal bool TryFinishMiniGeneratorRound(int electricity, bool countUse)
+        {
+            if (!IsLoaded || electricity < 0 || Data.electricity > int.MaxValue - electricity) return false;
+            if (countUse) Data.UseMiniGenerator(electricity);
+            if (electricity > 0)
+            {
+                Data.electricity += electricity;
+                MainObjectives.RecordEarnings(Data, CurrencyKind.Electricity, electricity);
+            }
+            Commit();
+            return true;
         }
 
         // Pays for a shower and removes its dirt in one save, so quitting mid-shower cannot lose either.
         internal bool TryShower(int waterCost, float dirtRemoved)
         {
-            if (!IsLoaded || waterCost < 0 || dirtRemoved < 0f || Data.water < waterCost) return false;
+            if (!IsLoaded || Data.dirt <= 0f || waterCost < 0 || dirtRemoved < 0f || Data.water < waterCost) return false;
             Data.water -= waterCost;
             Data.dirt = Mathf.Max(0f, Data.dirt - dirtRemoved);
             Commit();
@@ -325,6 +367,7 @@ namespace DoctorHelp
         {
             Data.money = checked(Data.money + amount);
             Data.walterQuest.RecordEarnings(amount);
+            MainObjectives.RecordEarnings(Data, CurrencyKind.Gold, amount);
             Commit();
         }
 
@@ -360,6 +403,7 @@ namespace DoctorHelp
             Data.water = (int)water;
             Data.electricity = (int)electricity;
             if (reward.kind == CurrencyKind.Gold) Data.walterQuest.RecordEarnings(reward.amount);
+            MainObjectives.RecordEarnings(Data, reward.kind, reward.amount);
             Commit();
             return true;
         }
@@ -388,19 +432,22 @@ namespace DoctorHelp
             Data.PopDartBalloon(reward);
             Data.water += water;
             Data.electricity += electricity;
+            MainObjectives.RecordEarnings(Data, CurrencyKind.Electricity, electricity);
             if (gold > 0)
             {
                 Data.money += gold;
                 Data.walterQuest.RecordEarnings(gold);
+                MainObjectives.RecordEarnings(Data, CurrencyKind.Gold, gold);
             }
             Commit();
             return true;
         }
 
         // Pays for one basement generator repair. Requires the full cost (no debt) and an immediately saved profile.
+        // A free repair (cost 0, design 2026-12-04) also works while the player is in debt.
         internal bool TryPayBasementRepair(int cost)
         {
-            if (!CanCommitImmediately || cost < 0 || Data.money < cost) return false;
+            if (!CanCommitImmediately || cost < 0 || (cost > 0 && Data.money < cost)) return false;
             Data.money -= cost;
             Data.basementRepairsPaid = checked(Data.basementRepairsPaid + 1);
             Commit();
@@ -463,6 +510,7 @@ namespace DoctorHelp
             if (!IsLoaded || Data.walterQuest.state != WalterQuestState.ReadyToClaim ||
                 Money > int.MaxValue - WalterQuest.Reward) return false;
             Data.money += WalterQuest.Reward;
+            MainObjectives.RecordEarnings(Data, CurrencyKind.Gold, WalterQuest.Reward);
             Data.walterQuest.state = WalterQuestState.Claimed;
             Commit();
             return true;
@@ -554,6 +602,16 @@ namespace DoctorHelp
         public bool HasPendingDinner => IsLoaded && Data.dinner.IsActive && Data.dinner.day == Data.currentDay;
         internal float Hunger(DinnerMember member) => Data.Hunger(member);
         internal float Health(DinnerMember member) => Data.Health(member);
+        public bool IsDead(DinnerMember member) => IsLoaded && Data.IsDead(member);
+        public FamilySkin FamilyAppearance(DinnerMember member, bool previewDinnerMeal = false)
+        {
+            if (!IsLoaded) return FamilySkin.Normal;
+            if (Data.IsDead(member)) return FamilySkin.Ghost;
+            var meal = previewDinnerMeal && HasPendingDinner ? DinnerCatalog.Load()?.Find(DinnerPreparedFood(member)) : null;
+            return DinnerRules.Appearance(false, Data.Hunger(member) + (meal?.HungerGain ?? 0f),
+                Data.Health(member) + (meal?.HealthGain ?? 0f));
+        }
+        public bool CanWork => IsLoaded && !Data.playerDead;
         // Hidden: only used to keep an ill person's medicine slot open until full Health.
         internal bool IsIll(DinnerMember member) => IsLoaded && Data.IsIll(member);
         internal int DinnerQuantity(string itemId) => IsLoaded ? Data.DinnerQuantity(itemId) : 0;
@@ -657,6 +715,38 @@ namespace DoctorHelp
             return true;
         }
 
+        internal bool FirstDayIntroSeen => Data.firstDayIntroSeen;
+
+        // Day 1 opening cutscene finished: saved like any change outside the working day.
+        internal void MarkFirstDayIntroSeen()
+        {
+            if (!IsLoaded || Data.firstDayIntroSeen) return;
+            Data.firstDayIntroSeen = true;
+            Commit();
+        }
+
+        internal bool MainQuestTutorialSeen => Data.mainQuestTutorialSeen;
+        internal bool MainQuestClaimTutorialSeen => Data.mainQuestClaimTutorialSeen;
+
+        // Main quest tutorial parts (Player_Home, Preparation): saved like any change outside the working day.
+        internal void MarkMainQuestTutorialSeen(bool claimPart)
+        {
+            if (!IsLoaded || (claimPart ? Data.mainQuestClaimTutorialSeen : Data.mainQuestTutorialSeen)) return;
+            if (claimPart) Data.mainQuestClaimTutorialSeen = true;
+            else Data.mainQuestTutorialSeen = true;
+            Commit();
+        }
+
+        internal bool DartTutorialSeen => Data.dartTutorialSeen;
+
+        // Day 4 dart tutorial finished (Street, Preparation): saved like any change outside the working day.
+        internal void MarkDartTutorialSeen()
+        {
+            if (!IsLoaded || Data.dartTutorialSeen) return;
+            Data.dartTutorialSeen = true;
+            Commit();
+        }
+
         private void GrantDinnerStarter()
         {
             if (session != null && session.GrantDinnerStarter(DinnerCatalog.Load())) Commit();
@@ -673,6 +763,7 @@ namespace DoctorHelp
             }
 
             journal = new TreatmentJournal();
+            MainQuestRewardAnimating = false;
             workingDayOpen = false;
             ClearPendingSave();
             GrantDinnerStarter();
@@ -684,8 +775,17 @@ namespace DoctorHelp
         }
 
         private void UpdateObjectives(PlayerProfileData profile) =>
-            MainObjectives.Advance(profile, FurnitureLevel(profile, ClinicDemand.ReceptionistSlot), clinicRankings);
+            MainObjectives.Advance(profile, OwnedReceptionistLevel(profile));
 
+        private int OwnedReceptionistLevel(PlayerProfileData profile)
+        {
+            int level = FurnitureLevel(profile, ClinicDemand.ReceptionistSlot);
+            foreach (var item in ShopDefinitions)
+                if (item != null && item.FurnitureSlot == ClinicDemand.ReceptionistSlot &&
+                    profile.shopItems.Exists(stock => stock.itemId == item.Id && stock.quantity > 0))
+                    level = Math.Max(level, item.FurnitureLevel);
+            return level;
+        }
         private void Commit()
         {
             UpdateObjectives(Data);
@@ -730,6 +830,7 @@ namespace DoctorHelp
 
         private void Update()
         {
+            if (MainQuestRewardAnimating && Time.unscaledTime >= mainQuestFlightDeadline) FinishMainQuestRewardFlight();
             if (store != null && store.ConsumeWriteFailure()) QueueSave(RetryDelay);
             if (saveQueued && !workingDayOpen && Time.unscaledTime >= saveDueTime) Autosave();
         }

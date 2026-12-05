@@ -19,6 +19,8 @@ namespace DoctorHelp
         [SerializeField, Min(0)] private float earnCountSeconds = 1.2f, earnReturnSeconds = .5f;
         [SerializeField, Min(1)] private float earnCountingScale = 1.3f;
         [SerializeField] private Color earnCountingColor = new Color(.25f, .85f, .12f);
+        [Tooltip("TOTAL EARN color on a losing day (negative), the ink red of fines and failed rows.")]
+        [SerializeField] private Color negativeEarnColor = new Color(.65f, .08f, .04f);
 
         private Color neutralBalanceColor;
         private Color neutralEarnColor;
@@ -38,11 +40,14 @@ namespace DoctorHelp
             reportHeadbar.SetActive(showHeadbar);
             if (result == null) return;
 
-            // Failed patients cost nothing since 2026-11-27; only police fines (unreported Vampire/Zombie, 2026-11-30)
-            // show here, as "Fine".
+            // The day's fines (police, false report, walk-out, wrong medicine; see PatientTreatmentResult.FineGold) show here,
+            // as "Fine".
             totalLoss.gameObject.SetActive(result.TotalLoss > 0);
             if (result.TotalLoss > 0) { totalLoss.text = $"Fine  -{result.TotalLoss}"; }
-            totalEarn.text = showHeadbar && result.HasCompletedConsultations ? "0" : result.TotalEarn.ToString();
+            // TOTAL EARN is the day's profit: earnings minus fines minus medicines (ReportedEarn, 2026-12-03). The balance still
+            // moves by NetGold only (the real gold credited at Dinner; medicines were paid when given).
+            totalEarn.text = showHeadbar && result.HasCompletedConsultations ? "0" : result.ReportedEarn.ToString();
+            ApplyEarnRestColor(showHeadbar && result.HasCompletedConsultations ? 0 : result.ReportedEarn);
             if (showHeadbar)
             {
                 // The balance animates to the gold after the day's earnings, which are credited for real when the
@@ -145,17 +150,17 @@ namespace DoctorHelp
                     await AnimateAsync(balanceSeconds,
                         fraction => balance.text = Interpolate(from, result.GoldAfter, fraction).ToString(), token);
                 }
-                if (result.TotalEarn > 0)
+                if (result.ReportedEarn != 0)
                 {
                     totalEarn.rectTransform.localScale = neutralEarnScale * earnCountingScale;
                     totalEarn.color = earnCountingColor;
                     await AnimateAsync(earnCountSeconds,
-                        fraction => totalEarn.text = Interpolate(0, result.TotalEarn, fraction).ToString(), token);
+                        fraction => totalEarn.text = Interpolate(0, result.ReportedEarn, fraction).ToString(), token);
                     await AnimateAsync(earnReturnSeconds, fraction =>
                     {
                         float eased = Mathf.SmoothStep(0, 1, fraction);
                         totalEarn.rectTransform.localScale = Vector3.Lerp(neutralEarnScale * earnCountingScale, neutralEarnScale, eased);
-                        totalEarn.color = Color.Lerp(earnCountingColor, neutralEarnColor, eased);
+                        totalEarn.color = Color.Lerp(earnCountingColor, EarnRestColor(result.ReportedEarn), eased);
                     }, token);
                 }
             }
@@ -169,11 +174,16 @@ namespace DoctorHelp
                 if (balance != null) balance.text = result.GoldAfter.ToString();
                 if (totalEarn != null)
                 {
-                    totalEarn.text = result.TotalEarn.ToString();
+                    totalEarn.text = result.ReportedEarn.ToString();
                     ResetEarnAppearance();
+                    ApplyEarnRestColor(result.ReportedEarn);
                 }
             }
         }
+
+        // A negative TOTAL EARN (a losing day) rests in the loss red, like the fines.
+        private Color EarnRestColor(int earn) => earn < 0 ? negativeEarnColor : neutralEarnColor;
+        private void ApplyEarnRestColor(int earn) => totalEarn.color = EarnRestColor(earn);
 
         private void ResetEarnAppearance()
         {

@@ -45,7 +45,7 @@ MonoBehaviour:
     price: 30
     description: Reduces Hunger by 0.75.
     icon: {fileID: 21300000, guid: 3757c5a2deb314549a723dcd7d319c9b, type: 3}
-    initialQuantity: 15
+    initialQuantity: 0
   - id: dinner-cake
     displayName: Cake
     kind: 0
@@ -108,7 +108,7 @@ MonoBehaviour:
     price: 20
     description: Reduces Hunger by 0.5.
     icon: {fileID: 21300000, guid: 7a91983ecb7ef5b4cbc94920013756b6, type: 3}
-    initialQuantity: 1
+    initialQuantity: 0
   - id: dinner-antibiotic
     displayName: Antibiotic
     kind: 1

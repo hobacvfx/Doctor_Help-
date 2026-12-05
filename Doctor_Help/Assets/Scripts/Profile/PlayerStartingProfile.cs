@@ -5,7 +5,7 @@ namespace DoctorHelp
     [CreateAssetMenu(menuName = "Doctor Help/Data/Player Starting Profile")]
     public sealed class PlayerStartingProfile : ScriptableObject
     {
-        [SerializeField] private int money = 200;
+        [SerializeField] private int money = 20;
         [SerializeField, Min(0)] private int water = PlayerProfileData.DefaultWater;
         [SerializeField, Min(0)] private int electricity = PlayerProfileData.DefaultElectricity;
         [SerializeField] private PillProfile pills;

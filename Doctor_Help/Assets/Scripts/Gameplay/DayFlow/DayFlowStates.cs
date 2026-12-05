@@ -118,17 +118,22 @@ namespace DoctorHelp
         private CancellationToken lifetime;
         public bool IsNavigating { get; private set; }
 
-        public PreparationState(IDaySceneService scenes, IDayProfile profile, Action advance)
+        // Where Preparation opens: Player_Home, unless a scripted start says otherwise (day 4 dart tutorial: Street).
+        private readonly Func<string> entryScene;
+
+        public PreparationState(IDaySceneService scenes, IDayProfile profile, Action advance, Func<string> entryScene = null)
         {
             this.scenes = scenes;
             this.profile = profile;
             this.advance = advance;
+            this.entryScene = entryScene;
         }
 
         public Task EnterAsync(CancellationToken token)
         {
             lifetime = token;
-            return ShowNeighborhoodAsync(nameof(GameScene.Player_Home), token);
+            var destination = entryScene?.Invoke();
+            return ShowNeighborhoodAsync(string.IsNullOrWhiteSpace(destination) ? nameof(GameScene.Player_Home) : destination, token);
         }
 
         private async Task ShowNeighborhoodAsync(string destination, CancellationToken token)

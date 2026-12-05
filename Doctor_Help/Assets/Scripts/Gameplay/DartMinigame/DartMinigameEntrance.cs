@@ -35,6 +35,15 @@ namespace DoctorHelp
             pendingOpen = null;
         }
 
+        // Scripted opening (day 4 dart tutorial), without a click on the world button.
+        internal void OpenNow()
+        {
+            if (DartMinigame.Current == null && minigame != null && actionButton != null)
+                DartMinigame.Open(minigame, actionButton.TargetCamera);
+        }
+
+        internal DeskActionButton ActionButton => actionButton;
+
         private void ScheduleOpen()
         {
             if (pendingOpen == null && DartMinigame.Current == null) pendingOpen = StartCoroutine(OpenAfterWorldClick());

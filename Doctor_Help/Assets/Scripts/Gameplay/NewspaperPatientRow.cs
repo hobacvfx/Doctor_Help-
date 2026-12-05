@@ -49,6 +49,22 @@ namespace DoctorHelp
             goldAmount.text = animateGold ? "" : FormatGold(GoldDelta);
         }
 
+        // The medicine card at the end of the list (2026-12-03): same card, showing the gold paid for medicines today.
+        public void BindMedicine(int cost, Sprite icon)
+        {
+            portrait.sprite = icon;
+            portrait.enabled = icon != null;
+            portrait.preserveAspect = true;
+            illness.text = "<b>Medicine</b>";
+            required.text = "Gold paid for medicine given to patients today.";
+            action.gameObject.SetActive(false);
+            feedbackLabel.transform.parent.gameObject.SetActive(false);
+            starDuration = 0;
+            GoldDelta = -cost;
+            goldAmount.color = incorrectColor;
+            goldAmount.text = "-" + cost;
+        }
+
         private void ConfigureStars(float? rating, RectTransform viewport)
         {
             var sheet = feedbackStarEffect.textureSheetAnimation;

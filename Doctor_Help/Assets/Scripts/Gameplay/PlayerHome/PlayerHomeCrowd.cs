@@ -52,6 +52,9 @@ namespace DoctorHelp
         [SerializeField, Min(0f), Tooltip("NPCs this close to the elevator shaft react when a Ghost rides it alone.")]
         private float elevatorWitnessRange = 4f;
         private bool IsStreet => streetFloor != null;
+        // Scripted scenes (power-outage cutscene): no visitor or Ghost is on stage and nobody greets the player;
+        // only the receptionist stays. Visitors come back when it is cleared.
+        internal bool Suppressed { get; set; }
         internal IReadOnlyList<PlayerHomeWalker> StreetWalkers => walkers;
 
         private void Start()
@@ -116,14 +119,15 @@ namespace DoctorHelp
 
         private void Update()
         {
-            UpdatePopulation(walkers, clinicDirt != null ? clinicDirt.CrowdSize(wantedCount) : wantedCount, isGhost: false);
-            ObservePlayerAtReception();
+            int visitors = clinicDirt != null ? clinicDirt.CrowdSize(wantedCount) : wantedCount;
+            UpdatePopulation(walkers, Suppressed ? 0 : visitors, isGhost: false);
+            if (!Suppressed) ObservePlayerAtReception();
             if (ghostPrefab != null)
-                UpdatePopulation(ghosts, wantedGhostCount, isGhost: true);
+                UpdatePopulation(ghosts, Suppressed ? 0 : wantedGhostCount, isGhost: true);
             UpdateGhostSpeech();
             if (!IsStreet) ObserveGhostElevatorRide();
 
-            if (IsStreet || Time.time < nextElevatorCall || !elevator.IsReady)
+            if (IsStreet || Suppressed || Time.time < nextElevatorCall || !elevator.IsReady)
                 return;
             candidates.Clear();
             AddDockedCandidates(walkers);
@@ -218,7 +222,7 @@ namespace DoctorHelp
             }
         }
 
-        private PlayerHomeReceptionist CurrentReceptionist
+        internal PlayerHomeReceptionist CurrentReceptionist
         {
             get
             {

@@ -120,6 +120,12 @@ namespace DoctorHelp
             public bool Landed;
         }
 
+        // For the rat cutscene tutorials (PowerOutageIntro, RatDefenseIntro).
+        internal DeskActionButton RepairButton => repairButton;
+        internal BasementPlantSlot[] Slots => slots;
+        internal BasementProtectionFlow Protection => protection;
+        internal GeneratorUpgradeView GeneratorUpgrades => generatorUpgrades;
+
         private void OnEnable()
         {
             service = BasementDefenseService.Instance;
@@ -213,6 +219,9 @@ namespace DoctorHelp
                     : legacy != null ? service.Catalog.Find(legacy.plantId) : null;
                 int instanceId = equip != null ? equip.instanceId : legacy != null ? -1 : 0;
                 SetLabel(slot, kind != null ? protectionLabel : addProtectionLabel);
+                // Shelf protection opens on the defense start day (day 3); until then the buttons are gone.
+                if (slot.ProtectionButton != null && slot.ProtectionButton.gameObject.activeSelf != service.DefenseUnlocked)
+                    slot.ProtectionButton.gameObject.SetActive(service.DefenseUnlocked);
 
                 if (slot.PlantObject != null && (kind == null || slot.PlantInstanceId != instanceId))
                 {

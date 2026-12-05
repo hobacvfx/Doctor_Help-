@@ -47,6 +47,10 @@ namespace DoctorHelp.Editor
                         added.FindPropertyRelative("sprite").objectReferenceValue = null;
                     }
                 }
+            EditorGUILayout.Space();
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("diseaseSource"), new GUIContent("Disease Catalogue"));
+            EditorGUILayout.HelpBox("Disease artwork overrides the symptom collage only in this book. IDs stay stable; composite images can contain multiple symptoms. No gameplay diagnosis is changed.", MessageType.Info);
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("diseaseIllustrations"), new GUIContent("Disease Illustration Overrides"), true);
             serializedObject.ApplyModifiedProperties();
         }
     }

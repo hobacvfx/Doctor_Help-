@@ -35,12 +35,15 @@ namespace DoctorHelp
         [SerializeField, Min(.1f)] private float breakWireSeconds = 2.6f;
 
         [Header("Economy")]
-        [Tooltip("Gold paid for one repair. The player must have it; no debt.")]
-        [SerializeField, Min(0)] private int repairCost = 50;
+        [Tooltip("Gold paid for one repair (2026-12-04: repairs are free, 0). A paid repair needs the gold; no debt.")]
+        [SerializeField, Min(0)] private int repairCost = 0;
 
         [Header("Saving")]
         [Tooltip("State changes are batched into one write this many seconds after the first change.")]
         [SerializeField, Min(.1f)] private float autosaveDelaySeconds = 1f;
+        [Tooltip("First clinic day with rats and shelf protection (2026-12-04: day 5, opened by RatDefenseIntro). Before " +
+            "it no rat spawns, the Add protection buttons are hidden and the generator runs but cannot be upgraded.")]
+        [SerializeField, Min(1)] private int defenseStartDay = 5;
 
         internal float SpawnIntervalSeconds => spawnIntervalSeconds;
         internal float TravelSeconds => travelSeconds;
@@ -52,6 +55,7 @@ namespace DoctorHelp
         internal float BreakWireSeconds => breakWireSeconds;
         internal int RepairCost => repairCost;
         internal float AutosaveDelaySeconds => autosaveDelaySeconds;
+        internal int DefenseStartDay => defenseStartDay;
 
         internal static BasementDefenseSettings Load()
         {

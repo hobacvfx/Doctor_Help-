@@ -11,6 +11,8 @@ namespace DoctorHelp
         [SerializeField] private SpriteRenderer speakingLip;
         [SerializeField] private Sprite[] frames;
         [SerializeField, Min(.1f)] private float framesPerSecond = 10;
+        [SerializeField] private bool useUnscaledTime;
+        [SerializeField] private Transform[] mouthAccessories = Array.Empty<Transform>();
         private readonly List<(GameObject part, bool active)> hiddenParts = new List<(GameObject, bool)>();
         private float elapsed;
         private bool IsTalking { get; set; }
@@ -26,6 +28,7 @@ namespace DoctorHelp
                 hiddenParts.Clear();
                 foreach (Transform child in mouth)
                 {
+                    if (Array.IndexOf(mouthAccessories, child) >= 0) continue;
                     hiddenParts.Add((child.gameObject, child.gameObject.activeSelf));
                     child.gameObject.SetActive(false);
                 }
@@ -41,7 +44,7 @@ namespace DoctorHelp
         private void Update()
         {
             if (!IsTalking) return;
-            elapsed += Time.deltaTime;
+            elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             speakingLip.sprite = frames[(int)(elapsed * framesPerSecond) % frames.Length];
         }
         private void OnDisable() => SetTalking(false);

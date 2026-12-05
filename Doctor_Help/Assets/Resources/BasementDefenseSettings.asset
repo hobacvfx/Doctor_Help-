@@ -19,5 +19,6 @@ MonoBehaviour:
   plantCooldownSeconds: 30
   wireBreakSeconds: 1.28
   breakWireSeconds: 2.6
-  repairCost: 50
+  repairCost: 0
   autosaveDelaySeconds: 1
+  defenseStartDay: 5

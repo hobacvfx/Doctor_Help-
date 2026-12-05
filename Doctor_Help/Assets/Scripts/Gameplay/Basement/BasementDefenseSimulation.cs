@@ -76,6 +76,9 @@ namespace DoctorHelp
         internal RatDirector Director => director;
         // Generator level the rat waves follow (BasementDefenseService applies the upgrade delay).
         internal int DirectorLevel { get; set; } = 1;
+        // Off before the defense start day: no wave is queued and the spawn timer stays at zero, so the first wave
+        // comes WaveIntervalSeconds after the rats are switched on.
+        internal bool RatsEnabled { get; set; } = true;
         internal float MaxHealth(int kind) => director != null ? director.Stats(kind).health : settings.RatMaxHealth;
         internal float KindSpeed(int kind) => director != null ? director.Stats(kind).speed : 1f;
         internal void SetStatsSource(Func<int, BasementPlantStats?> source) => statsOf = source ?? (_ => null);
@@ -418,6 +421,13 @@ namespace DoctorHelp
 
         private bool AdvanceSpawning(float dt)
         {
+            if (!RatsEnabled)
+            {
+                if (Data.spawnTimer == 0f && Data.pendingRats.Count == 0) return false;
+                Data.spawnTimer = 0f;
+                Data.pendingRats.Clear();
+                return true;
+            }
             if (director != null) return AdvanceWaves(dt);
             Data.spawnTimer += dt;
             bool spawned = false;
@@ -609,6 +619,29 @@ namespace DoctorHelp
             Data.wireSeconds = 0f;
             Changed?.Invoke();
             return true;
+        }
+
+        // Rat cutscenes: an empty pipe (no rat, shot, stream or queued wave) and intact wiring. Plants keep their timers.
+        internal void ClearPipeAndWire()
+        {
+            Data.rats.Clear();
+            Data.pendingRats.Clear();
+            Data.projectiles.Clear();
+            Data.arcs.Clear();
+            foreach (var plant in Data.plants) plant.targetRatIds.Clear();
+            Data.spawnTimer = 0f;
+            Data.wire = BasementWireState.Intact;
+            Data.wireSeconds = 0f;
+            Changed?.Invoke();
+        }
+
+        // One ordinary rat that has already run `travelled` (unslowed seconds) of the pipe. Returns its ID.
+        internal int SpawnRatAt(float travelled)
+        {
+            int id = Data.nextRatId++;
+            Data.rats.Add(new BasementRatState { id = id, kind = 0, travelled = Mathf.Max(0f, travelled), health = MaxHealth(0) });
+            Changed?.Invoke();
+            return id;
         }
 
         // Used only to undo a repair whose gold payment never reached the saved profile.

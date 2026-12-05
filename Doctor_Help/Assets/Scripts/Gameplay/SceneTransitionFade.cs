@@ -13,6 +13,12 @@ namespace DoctorHelp
         public bool IsConfigured => cover != null;
         public Task CoverAsync(CancellationToken token) => FadeAsync(1, token);
         public Task RevealAsync(CancellationToken token) => FadeAsync(0, token);
+        // Black at once, e.g. for a cutscene that starts the moment its scene loads.
+        public void CoverNow()
+        {
+            fadeLifetime?.Cancel();
+            cover.alpha = 1; cover.blocksRaycasts = true;
+        }
         public void Clear()
         {
             fadeLifetime?.Cancel();

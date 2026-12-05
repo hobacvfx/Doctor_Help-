@@ -8,7 +8,7 @@ namespace DoctorHelp
     [DisallowMultipleComponent]
     public sealed class HomePowerLights : MonoBehaviour
     {
-        internal const int LowElectricity = 50;
+        internal const int LowElectricity = 20;
         private static readonly int PowerId = Shader.PropertyToID("_Power");
 
         [SerializeField] private Renderer[] lights = System.Array.Empty<Renderer>();
@@ -30,12 +30,22 @@ namespace DoctorHelp
         [SerializeField, Min(.05f)] private float pulseSpeed = .8f;
         [Tooltip("Off: lamps stay at their material Power and no power warning shows (e.g. the end-of-day cutscene).")]
         [SerializeField] private bool followElectricity = true;
+        [Header("Scripted outage (power-outage cutscene)")]
+        [Tooltip("Seconds the outage lamps flicker before they go dark.")]
+        [SerializeField, Min(0f)] private float outageFlickerSeconds = 1.2f;
+        [Tooltip("Flicker cycles per second during the outage.")]
+        [SerializeField, Min(.5f)] private float outageFlickerRate = 7f;
 
         private PlayerProfileService profile;
         private MaterialPropertyBlock block;
         private float[] fullPower = System.Array.Empty<float>();
         private float nextFlicker, flickerStart = float.NegativeInfinity;
         private float appliedPower = float.NaN;
+        // Lamps in a scripted outage flicker, then stay at Power 0 whatever the electricity, until EndOutage.
+        private readonly System.Collections.Generic.HashSet<Renderer> outageLamps = new System.Collections.Generic.HashSet<Renderer>();
+        private float outageStart;
+        private bool outageDarkApplied;
+        internal bool OutageDark => outageLamps.Count > 0 && Time.time - outageStart >= outageFlickerSeconds;
         private Graphic[] warningGraphics = System.Array.Empty<Graphic>();
         private float[] warningAlpha = System.Array.Empty<float>();
         private Vector3 warningScale = Vector3.one;
@@ -78,6 +88,36 @@ namespace DoctorHelp
                 ScheduleFlicker();
             }
             Apply(lowPower * FlickerScale(Time.time - flickerStart), full: false);
+        }
+
+        // Power-outage cutscene: the given lamps (they must be in `lights`) flicker for outageFlickerSeconds and
+        // then stay dark. The other lamps keep following electricity.
+        internal void BeginOutage(Renderer[] lamps)
+        {
+            outageLamps.Clear();
+            if (lamps != null)
+                foreach (var lamp in lamps)
+                    if (lamp != null && System.Array.IndexOf(lights, lamp) >= 0) outageLamps.Add(lamp);
+            outageStart = Time.time;
+            outageDarkApplied = false;
+            appliedPower = float.NaN;
+        }
+
+        internal void EndOutage()
+        {
+            if (outageLamps.Count == 0) return;
+            outageLamps.Clear();
+            appliedPower = float.NaN;
+        }
+
+        private float OutagePower(int index)
+        {
+            float elapsed = Time.time - outageStart;
+            if (elapsed >= outageFlickerSeconds) return 0f;
+            // Uneven on/off blinks that get darker towards the end.
+            float wave = Mathf.Sin(elapsed * outageFlickerRate * Mathf.PI * 2f) + .6f * Mathf.Sin(elapsed * outageFlickerRate * 4.3f);
+            float fade = 1f - elapsed / Mathf.Max(.01f, outageFlickerSeconds);
+            return wave > 0f ? fullPower[index] * fade : flickerFloor;
         }
 
         // Cutscenes call this so the player's electricity never dims the lamps or shows a warning there.
@@ -131,14 +171,17 @@ namespace DoctorHelp
         private void Apply(float power, bool full)
         {
             float key = full ? -1f : power;
-            if (key == appliedPower) return;
+            bool outage = outageLamps.Count > 0;
+            // An outage flicker changes every frame; once dark it is as steady as any other level.
+            if (key == appliedPower && (!outage || outageDarkApplied)) return;
             appliedPower = key;
+            outageDarkApplied = outage && OutageDark;
             for (int index = 0; index < lights.Length; index++)
             {
                 var light = lights[index];
                 if (light == null) continue;
                 light.GetPropertyBlock(block);
-                block.SetFloat(PowerId, full ? fullPower[index] : power);
+                block.SetFloat(PowerId, outage && outageLamps.Contains(light) ? OutagePower(index) : full ? fullPower[index] : power);
                 light.SetPropertyBlock(block);
             }
         }

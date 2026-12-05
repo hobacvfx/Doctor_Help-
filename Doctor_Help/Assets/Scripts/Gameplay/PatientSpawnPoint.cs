@@ -47,11 +47,19 @@ namespace DoctorHelp
             Array.Exists(remainingPatients, group => group.Count > 0);
         private void Awake() => unfocused = !Application.isFocused;
 
+        internal float LastPatienceDelta { get; private set; }
         private void Update()
         {
+            LastPatienceDelta = 0;
             if (!paused && !unfocused && !skipPatienceFrame && currentPatient != null &&
-                FirstRunTutorial.Instance?.IsHauntedActive != true)
-                currentPatient.AdvancePatience(Time.unscaledDeltaTime);
+                FirstRunTutorial.Instance?.IsHauntedActive != true && !OfficeRewardedAdPause.Active)
+            {
+                LastPatienceDelta = Time.unscaledDeltaTime;
+                currentPatient.AdvancePatience(LastPatienceDelta);
+            }
+            // This consultation clock is ticked once, regardless of how many UI views display it.
+            if (currentPatient != null && currentPatient.CanReceivePatienceReward)
+                currentPatient.PatienceOffer.Tick(currentPatient.PatienceSecondsLeft,LastPatienceDelta);
             skipPatienceFrame = false;
             if (currentPatient != null && currentPatient.OutOfPatience && !currentPatient.PatienceOutHandled && !departureStarted)
                 PatienceRanOut?.Invoke(currentPatient);

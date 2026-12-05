@@ -44,6 +44,7 @@ namespace DoctorHelp
             // restart can neither lose them nor pay them twice.
             candidate.money = checked(candidate.money + pending.netGold);
             candidate.walterQuest.RecordEarnings(pending.totalEarn);
+            MainObjectives.RecordEarnings(candidate, CurrencyKind.Gold, pending.totalEarn);
             pending.goldCredited = true;
             candidate.dinner = new DinnerEvening { day = candidate.currentDay, settlement = pending };
             updateObjectives?.Invoke(candidate);
@@ -71,6 +72,7 @@ namespace DoctorHelp
             foreach (DinnerMember member in new[] { DinnerMember.Player, DinnerMember.Wife })
             {
                 string id = evening.PreparedFoodId(member);
+                if (nextDay.IsDead(member)) continue;
                 if (string.IsNullOrEmpty(id)) continue;
                 var food = catalog.Find(id);
                 if (food == null || food.Kind != DinnerSupplyKind.Food)
@@ -87,8 +89,10 @@ namespace DoctorHelp
             illnessRoll ??= member => IllnessRoll(current.illnessSeed, current.currentDay, member);
             foreach (DinnerMember member in new[] { DinnerMember.Player, DinnerMember.Wife })
             {
+                if (nextDay.IsDead(member)) continue;
                 nextDay.SetHunger(member, nextDay.Hunger(member) - hunger);
                 ApplyIllness(nextDay, member, elapsedDays, catalog, illnessRoll);
+                nextDay.AdvanceFamilySurvival(member);
             }
             nextDay.dinner = new DinnerEvening(); // Meals reset with the new day.
             updateObjectives?.Invoke(nextDay);
@@ -152,6 +156,8 @@ namespace DoctorHelp
             // Net gold of the day (0 here when it was already credited at Dinner entry); Dinner purchases are kept.
             nextDay.money = checked(nextDay.money + goldDelta);
             nextDay.walterQuest.RecordEarnings(goldEarned);
+            MainObjectives.RecordEarnings(nextDay, CurrencyKind.Gold, goldEarned);
+            MainObjectives.RecordEarnings(nextDay, CurrencyKind.Electricity, electricityProduced);
             nextDay.walterQuest.CloseDay(nextDay.currentDay);
             nextDay.currentDay = checked(nextDay.currentDay + 1);
             nextDay.playSeconds = 0d;
@@ -189,6 +195,7 @@ namespace DoctorHelp
             if (!profile.dinner.IsActive || profile.dinner.day != profile.currentDay)
             { error = "Supper is over."; return false; }
             if (supply == null || !supply.IsConfigured) { error = "This item is unavailable."; return false; }
+            if (profile.IsDead(member)) { error = "A ghost needs resurrection, not supplies."; return false; }
             if (supply.Kind == DinnerSupplyKind.Food) return TryPrepareDinnerFood(member, supply, out error);
             var stock = profile.dinnerItems.Find(entry => entry.itemId == supply.Id);
             if (stock == null || stock.quantity < 1) { error = "None left."; return false; }
@@ -212,6 +219,7 @@ namespace DoctorHelp
             { error = "Supper is over."; return false; }
             if (food == null || !food.IsConfigured || food.Kind != DinnerSupplyKind.Food)
             { error = "Only food goes on the plate."; return false; }
+            if (profile.IsDead(member)) { error = "A ghost needs resurrection, not food."; return false; }
             if (!string.IsNullOrEmpty(profile.dinner.FoodId(member)))
             { error = "Already had supper."; return false; } // Preserve already-consumed meals from older saves.
             if (!string.IsNullOrEmpty(profile.dinner.PreparedFoodId(member)))

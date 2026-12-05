@@ -29,6 +29,18 @@ namespace DoctorHelp
         [SerializeField] private ResultsVideoPresenter resultsVideo;
         [SerializeField] private SceneTransitionFade sceneFade;
         [SerializeField] private Headbar headbar;
+        [Tooltip("Player_Home only: the day 2 power-outage cutscene replaces the plain reveal once.")]
+        [SerializeField] private PowerOutageIntro powerOutageIntro;
+        [Tooltip("Player_Home only: the day 1 opening cutscene at reception replaces the plain reveal once per profile.")]
+        [SerializeField] private FirstDayIntro firstDayIntro;
+        [Tooltip("Player_Home only: the day 5 rat cutscene and plant tutorial replace the plain reveal once.")]
+        [SerializeField] private RatDefenseIntro ratDefenseIntro;
+        [Header("Low electricity warning (Player_Home Work button)")]
+        [Tooltip("Asked before opening the clinic when electricity is below the threshold. No keeps the player at Home; Yes opens the clinic as usual. Empty = never asked.")]
+        [SerializeField] private RewardedAdConfirmation lowPowerConfirmation;
+        [Tooltip("Electricity below this asks for confirmation before Work.")]
+        [SerializeField, Min(0)] private int lowPowerThreshold = 20;
+        private bool askingLowPower;
         public event Action OpenRequested;
         public event Action TreatmentRequested;
         public event Action DecisionConfirmed;
@@ -72,6 +84,12 @@ namespace DoctorHelp
         }
         private void Update()
         {
+            if (openButton != null && openButton.gameObject.activeSelf && !retryMode)
+            {
+                var profile = PlayerProfileService.Instance;
+                bool canWork = profile != null && profile.CanWork;
+                if (openButton.Interactable != canWork) openButton.Interactable = canWork;
+            }
             if (clockText != null && clockText.gameObject.activeSelf)
             {
                 if (gameLoop == null) gameLoop = FindFirstObjectByType<DailyGameLoop>();
@@ -83,7 +101,26 @@ namespace DoctorHelp
             }
             ScreenSafeArea.ApplyTo(safeArea);
         }
-        private void OnOpen() { if (retryMode) RetryRequested?.Invoke(); else OpenRequested?.Invoke(); }
+        private async void OnOpen()
+        {
+            if (retryMode) { RetryRequested?.Invoke(); return; }
+            var profile = PlayerProfileService.Instance;
+            if (profile == null || !profile.CanWork || askingLowPower) return;
+            if (lowPowerConfirmation != null && profile.Electricity < lowPowerThreshold)
+            {
+                askingLowPower = true;
+                bool accepted;
+                try { accepted = await lowPowerConfirmation.AskAsync(destroyCancellationToken); }
+                catch (OperationCanceledException) { return; }
+                finally { askingLowPower = false; }
+                // The scene or the day may have moved on while the question was open.
+                if (!accepted || this == null || retryMode || !openButton.gameObject.activeInHierarchy) return;
+                profile = PlayerProfileService.Instance;
+                if (profile == null || !profile.CanWork) return;
+            }
+            profile.RecordMainQuestWork();
+            OpenRequested?.Invoke();
+        }
         private void OnTreatment()
         {
             if (retryMode) RetryRequested?.Invoke();
@@ -141,7 +178,7 @@ namespace DoctorHelp
         {
             if (openButton == null) throw new InvalidOperationException("Preparation requires a Player Home Open button.");
             HideAll(); openButton.gameObject.SetActive(true);
-            openButton.Interactable = true;
+            openButton.Interactable = PlayerProfileService.Instance?.CanWork == true;
             if (homeRoom != null) homeRoom.gameObject.SetActive(true);
         }
         public void ShowPreparationNavigationError(string message)
@@ -149,7 +186,11 @@ namespace DoctorHelp
             errorText.text = message;
             errorText.gameObject.SetActive(true);
         }
-        public Task RevealSceneAsync(CancellationToken token) => sceneFade.RevealAsync(token);
+        public Task RevealSceneAsync(CancellationToken token) =>
+            firstDayIntro != null && firstDayIntro.IsPending ? firstDayIntro.PlayAsync(sceneFade, token)
+            : powerOutageIntro != null && powerOutageIntro.IsPending ? powerOutageIntro.PlayAsync(sceneFade, token)
+            : ratDefenseIntro != null && ratDefenseIntro.IsPending ? ratDefenseIntro.PlayAsync(sceneFade, token)
+            : sceneFade.RevealAsync(token);
         public Task FadeToBlackAsync(CancellationToken token) => sceneFade.CoverAsync(token);
         public void ShowExamination(int day)
         {

@@ -6,13 +6,15 @@ namespace DoctorHelp
     public sealed class DayTreatmentResult
     {
         internal const int CorrectGold = 25;
-        // A failed patient (wrong treatment, declined, walked out...) earns nothing; nothing is deducted (2026-11-27).
+        // A failed patient earns nothing (2026-11-27); some failures are fined instead (see the FineGold constants).
         internal const int IncorrectGold = 0;
-        // A Vampire/Zombie the player did not report to the police: fined at day end (2026-11-30).
-        public const int PoliceFineGold = 30;
+        // A Vampire/Zombie the player did not report to the police: fined at day end (2026-11-30; 30 -> 20 on 2026-12-03).
+        public const int PoliceFineGold = 20;
         // An ordinary patient reported to the police (false report) / one who ran out of patience and left (2026-11-30).
-        public const int FalseReportFineGold = 30;
+        public const int FalseReportFineGold = 20;
         public const int WalkOutFineGold = 10;
+        // An ordinary patient given the wrong or incomplete medicine (who dies of it), 2026-12-03.
+        public const int WrongMedicineFineGold = 15;
         public int Day { get; }
         public int CorrectPatients { get; }
         public int IncorrectPatients { get; }
@@ -27,7 +29,13 @@ namespace DoctorHelp
         // Police fines (positive number), shown as "Fine" in the report and taken from the balance.
         public int TotalLoss { get; }
         public int FinedPatients { get; }
+        // Gold already paid for medicines when they were given (display only, 2026-12-03): the balance this report starts
+        // from (GoldBefore) is after these payments, so they are not part of NetGold.
+        public int TotalMedicineCost { get; }
         public int NetGold => TotalEarn - TotalLoss;
+        // TOTAL EARN shown on the report (2026-12-03): the day's profit, earnings minus fines minus the medicines paid at
+        // Give. Display only: the gold credited at Dinner stays NetGold, since medicines were already paid when given.
+        public int ReportedEarn => checked(NetGold - TotalMedicineCost);
         public int GoldBefore { get; }
         public int GoldAfter => checked(GoldBefore + NetGold);
         public IReadOnlyList<PatientTreatmentResult> Patients { get; }
@@ -55,6 +63,7 @@ namespace DoctorHelp
             {
                 if (patient.IsCorrect) TotalEarn = checked(TotalEarn + patient.GoldDelta);
                 if (patient.IsFined) { TotalLoss = checked(TotalLoss - patient.GoldDelta); FinedPatients++; }
+                TotalMedicineCost = checked(TotalMedicineCost + patient.MedicineCost);
                 if (patient.FeedbackStars is not float stars) continue;
                 totalStars += stars;
                 votes++;
@@ -93,13 +102,16 @@ namespace DoctorHelp
         // An ordinary patient (not Vampire/Zombie) who took the wrong medicine: dies in the end-of-day cutscene.
         public bool DiedFromMedicine { get; }
         // Fined at day end (2026-11-30): unreported Vampire/Zombie (any other action) PoliceFineGold, false police report
-        // on an ordinary patient FalseReportFineGold, ordinary patient who walked out WalkOutFineGold. Never stacked.
+        // on an ordinary patient FalseReportFineGold, ordinary patient who walked out WalkOutFineGold, ordinary patient given the
+        // wrong medicine WrongMedicineFineGold (2026-12-03). Never stacked: one fine per patient.
         public bool IsFined => FineGold > 0;
         public int FineGold { get; }
         public bool ReportedToPolice { get; }
         public bool RatingReducedByDirt { get; }
         public bool RatingReducedByGhost { get; }
         public int GoldDelta { get; }
+        // Gold paid for the medicines given to this patient, at Give time (display only; already out of the balance).
+        public int MedicineCost { get; }
         public IReadOnlyList<TreatmentTextPart> Required { get; }
         public IReadOnlyList<TreatmentTextPart> Action { get; }
         internal PatientTreatmentResult(TreatmentJournal.Entry entry, bool correct, bool isPoliceCase,
@@ -109,13 +121,15 @@ namespace DoctorHelp
             NpcId = entry.npcId; NpcName = entry.npcName; IsCorrect = correct;
             ReportedToPolice = entry.decisionKind == TreatmentDecisionKind.ReportToPolice;
             LeftWithoutTreatment = entry.decisionKind == TreatmentDecisionKind.LostPatience;
+            DiedFromMedicine = !isPoliceCase && !correct && entry.decisionKind == TreatmentDecisionKind.GiveMedicine;
             FineGold = correct ? 0 : isPoliceCase ? (ReportedToPolice ? 0 : DayTreatmentResult.PoliceFineGold) :
                 ReportedToPolice ? DayTreatmentResult.FalseReportFineGold :
-                LeftWithoutTreatment ? DayTreatmentResult.WalkOutFineGold : 0;
-            DiedFromMedicine = !isPoliceCase && !correct && entry.decisionKind == TreatmentDecisionKind.GiveMedicine;
+                LeftWithoutTreatment ? DayTreatmentResult.WalkOutFineGold :
+                DiedFromMedicine ? DayTreatmentResult.WrongMedicineFineGold : 0;
             GoldDelta = correct ? (int)Math.Round(DayTreatmentResult.CorrectGold * goldMultiplier, MidpointRounding.AwayFromZero) :
                 IsFined ? -FineGold : DayTreatmentResult.IncorrectGold;
             IsJailed = isPoliceCase && correct;
+            foreach (var medicine in entry.medicines) MedicineCost = checked(MedicineCost + Math.Max(0, medicine.price));
             if (!isPoliceCase)
             {
                 int baseStars = correct ? Math.Clamp(entry.patienceStars, 1, 5) : 1;
@@ -247,6 +261,8 @@ namespace DoctorHelp
                 action.Add(new TreatmentTextPart("Fine: false police report", TreatmentTextTone.Incorrect));
             else if (!police && entry.decisionKind == TreatmentDecisionKind.LostPatience)
                 action.Add(new TreatmentTextPart("Fine: patient left", TreatmentTextTone.Incorrect));
+            else if (!police && !correct && entry.decisionKind == TreatmentDecisionKind.GiveMedicine)
+                action.Add(new TreatmentTextPart("Fine: wrong medicine", TreatmentTextTone.Incorrect));
             return new PatientTreatmentResult(entry, correct, police, required, action,
                 clinicDirtPenalty, receptionRatingBonus, goldMultiplier, ghostPenalty);
         }

@@ -286,15 +286,15 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 9
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 8a3658b704883f24788a86fe553183c3, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 2.56, y: 2.56}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 0
+  m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
 --- !u!1 &2248251331460811155
 GameObject:
@@ -506,15 +506,15 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 9
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 0ac544ade0ad3964c89cc6d260b1b04c, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 2.56, y: 2.56}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 0
+  m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
 --- !u!1 &2834740500957835549
 GameObject:
@@ -843,7 +843,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: 0, y: 14}
+  m_AnchoredPosition: {x: 0, y: 150}
   m_SizeDelta: {x: 500, y: 40}
   m_Pivot: {x: 0.5, y: 0}
 --- !u!222 &4183920571650283913
@@ -1582,15 +1582,15 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 9
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: a76cfd3ccbc8a794db5f69c71a8eab77, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 2.56, y: 2.56}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 0
+  m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
 --- !u!1 &5993699810670463405
 GameObject:
@@ -1945,20 +1945,20 @@ MonoBehaviour:
   - {fileID: 4118830833337275853}
   rewards:
   - kind: 0
-    amount: 20
-    card: {fileID: 21300000, guid: 6412d26adeb0b184a8a5b4e29306b5e6, type: 3}
-    label: Gold
-  - kind: 0
     amount: 75
     card: {fileID: 21300000, guid: a76cfd3ccbc8a794db5f69c71a8eab77, type: 3}
     label: Gold
+  - kind: 0
+    amount: 25
+    card: {fileID: 21300000, guid: 0ac544ade0ad3964c89cc6d260b1b04c, type: 3}
+    label: Gold
   - kind: 1
-    amount: 100
-    card: {fileID: 21300000, guid: 79123e2e665a31244a795e1f12a44da2, type: 3}
+    amount: 50
+    card: {fileID: 21300000, guid: 8a3658b704883f24788a86fe553183c3, type: 3}
     label: Water
   - kind: 2
-    amount: 100
-    card: {fileID: 21300000, guid: b86d60190005c0e42b267f9613564f3f, type: 3}
+    amount: 50
+    card: {fileID: 21300000, guid: 3ac0fbddf790c364d8069a80d1040d15, type: 3}
     label: Electricity
   balloonSpeedRange: {x: 0.25, y: 0.55}
   balloonHeightRange: {x: -1.6, y: 1.1}
@@ -2081,15 +2081,15 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 9
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 3ac0fbddf790c364d8069a80d1040d15, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 2.56, y: 2.56}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 0
+  m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
 --- !u!1 &6666071154767173196
 GameObject:
@@ -3161,6 +3161,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4813938145114474020}
     m_Modifications:
+    - target: {fileID: 1394190582891755261, guid: 7c73c03ecb12fdc489547f2d4ff14fa3, type: 3}
+      propertyPath: m_Sprite
+      value:
+      objectReference: {fileID: 21300000, guid: a76cfd3ccbc8a794db5f69c71a8eab77, type: 3}
     - target: {fileID: 4759663631629008845, guid: 7c73c03ecb12fdc489547f2d4ff14fa3, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -3240,6 +3244,10 @@ PrefabInstance:
     - target: {fileID: 4759663631629008845, guid: 7c73c03ecb12fdc489547f2d4ff14fa3, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6190477109310414522, guid: 7c73c03ecb12fdc489547f2d4ff14fa3, type: 3}
+      propertyPath: m_Text
+      value: +75 Gold
       objectReference: {fileID: 0}
     - target: {fileID: 9175866280776376859, guid: 7c73c03ecb12fdc489547f2d4ff14fa3, type: 3}
       propertyPath: m_Name
@@ -3661,7 +3669,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 22400000, guid: e294b81f030041b8a1e80f636c6bdc18, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 64
+      value: 200
       objectReference: {fileID: 0}
     - target: {fileID: 22400000, guid: e294b81f030041b8a1e80f636c6bdc18, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x

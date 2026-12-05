@@ -33,6 +33,8 @@ namespace DoctorHelp
 
         internal string SlotId => slotId;
         internal bool IsOpen => gameObject.activeSelf;
+        internal Button AddButton => add;
+        internal Button CloseButton => close;
 
         internal void Open(string slot, BasementProtectionFlow owner)
         {

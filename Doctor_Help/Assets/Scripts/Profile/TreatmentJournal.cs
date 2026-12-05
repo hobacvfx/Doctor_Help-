@@ -11,6 +11,8 @@ namespace DoctorHelp
         {
             public string id, name;
             public int quantity = 1;
+            // Gold paid for this medicine when it was given (medicines only; display in the day report, 2026-12-03).
+            public int price;
         }
         [Serializable] public sealed class Entry
         {
@@ -66,7 +68,7 @@ namespace DoctorHelp
             }
             return copy;
         }
-        private static Item Copy(Item item) => new Item { id = item.id, name = item.name, quantity = item.quantity };
+        private static Item Copy(Item item) => new Item { id = item.id, name = item.name, quantity = item.quantity, price = item.price };
 
         public void Record(int day, PatientExaminationProfile patient, PillProfile pills, IReadOnlyList<string> ids)
         {
@@ -76,7 +78,7 @@ namespace DoctorHelp
                 throw new InvalidOperationException("This consultation already has a different decision.");
             }
             var entry = CreateEntry(day, patient);
-            foreach (var id in ids) entry.medicines.Add(new Item { id = id, name = pills.Find(id).DisplayName });
+            foreach (var id in ids) entry.medicines.Add(new Item { id = id, name = pills.Find(id).DisplayName, price = pills.Find(id).Price });
             Append(day, entry);
         }
 

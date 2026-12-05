@@ -78,19 +78,19 @@ MonoBehaviour:
     diff7: 38.89
     diff8: 38.89
   npcPatience:
-  - minSeconds: 80
-    maxSeconds: 100
-  - minSeconds: 60
-    maxSeconds: 80
-  - minSeconds: 70
-    maxSeconds: 90
-  - minSeconds: 50
-    maxSeconds: 70
-  - minSeconds: 60
-    maxSeconds: 80
-  - minSeconds: 45
-    maxSeconds: 70
   - minSeconds: 60
     maxSeconds: 80
   - minSeconds: 30
     maxSeconds: 55
+  - minSeconds: 50
+    maxSeconds: 70
+  - minSeconds: 30
+    maxSeconds: 45
+  - minSeconds: 45
+    maxSeconds: 55
+  - minSeconds: 30
+    maxSeconds: 40
+  - minSeconds: 45
+    maxSeconds: 55
+  - minSeconds: 30
+    maxSeconds: 40

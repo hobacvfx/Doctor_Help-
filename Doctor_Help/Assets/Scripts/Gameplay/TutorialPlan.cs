@@ -8,7 +8,18 @@ namespace DoctorHelp
     {
         SelectTool = 4, UseTool = 5, OpenTreatment = 6, SelectMedicine = 7, GiveMedicine = 8,
         OpenDoctorBook = 9, CloseDoctorBook = 10, ReviewSymptoms = 11, ExplainStain = 12, SelectClean = 13,
-        RemoveMedicine = 14, ExplainXrayPower = 15, ExplainDiscoveredSymptoms = 16
+        RemoveMedicine = 14, ExplainXrayPower = 15, ExplainDiscoveredSymptoms = 16,
+        // Mini generator tutorial after the day 1 power outage (Player_Home basement, PowerOutageIntro).
+        // 18/19 (Time/Power explanations) are no longer used; keep the numbers so they are never reused.
+        UseMiniGenerator = 17, ExplainMiniGeneratorTime = 18, ExplainMiniGeneratorPower = 19,
+        PlayMiniGenerator = 20, ClaimMiniGeneratorReward = 21, ExplainMiniGeneratorTaps = 22,
+        // Dart tutorial on day 4 (Street dart booth, DartTutorialIntro).
+        ExplainDartCount = 23, ExplainDartBalloon = 24, AimDart = 25, ExplainDartWind = 26,
+        // Main quest tutorial in Player_Home (MainQuestTutorial): day 1 objective + needle, day 2 claim.
+        ExplainMainObjective = 27, ExplainQuestNeedle = 28, ClaimMainQuestReward = 29,
+        // Rat cutscene tutorials in the Player_Home basement: Repair (day 2 PowerOutageIntro and day 5),
+        // then on day 5 (RatDefenseIntro) the shelf plant: shelf button → + → Equip the gift → close the popup.
+        RepairGenerator = 30, AddProtection = 31, OpenPlantShop = 32, EquipPlant = 33, ClosePlantPopup = 34
     }
 
     [Serializable]

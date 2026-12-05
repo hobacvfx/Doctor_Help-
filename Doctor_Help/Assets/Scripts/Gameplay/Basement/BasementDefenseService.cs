@@ -52,6 +52,12 @@ namespace DoctorHelp
         // Water may only be spent while the profile saves immediately (never inside a working day).
         internal bool CanSpend => ConnectProfile() && profile.CanCommitImmediately;
         internal bool IsRunning => Simulation != null && Simulation.HasLayout;
+        // Before DefenseStartDay (day 5): no rats, no shelf protection, no generator upgrade.
+        internal bool DefenseUnlocked => settings != null && ConnectProfile() && profile.IsLoaded &&
+            profile.CurrentDay >= settings.DefenseStartDay;
+        // Set by the rat cutscenes (day 2 power outage, day 5 defense tutorial): no wave is queued while it is on,
+        // so the first wave comes a full wave interval after the tutorial ends. Never saved.
+        internal bool HoldWaves { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Instance = null;
@@ -201,6 +207,7 @@ namespace DoctorHelp
             if (store.ConsumeWriteFailure()) QueueSave(RetryDelay);
             if (Simulation.Data.pendingLegacy.Count > 0 && profile != null && profile.CanCommitImmediately) ReconcilePlants();
             UpdateRatLevel();
+            Simulation.RatsEnabled = DefenseUnlocked && !HoldWaves;
             if (IsRunning && !paused && !unfocused)
             {
                 if (skipNextDelta) skipNextDelta = false;
@@ -311,6 +318,44 @@ namespace DoctorHelp
             Simulation.Data.repairsApplied = profile.BasementRepairsPaid;
             SaveNow();
             return BasementRepairResult.Repaired;
+        }
+
+        // ---------- Rat cutscenes (PowerOutageIntro day 2, RatDefenseIntro day 5) ----------
+
+        // Clears the pipe, restores intact wiring (no payment: the scene starts with a working generator) and puts
+        // one ordinary rat on the pipe, already pathFraction of the way, so only the end of its run is filmed.
+        // The rat then follows the normal rules: it reaches the generator and bites the wire. Returns its ID.
+        internal int BeginScriptedRat(float pathFraction)
+        {
+            if (Simulation == null) return 0;
+            Simulation.ClearPipeAndWire();
+            int id = Simulation.SpawnRatAt(Mathf.Clamp01(pathFraction) * settings.TravelSeconds);
+            SaveNow();
+            return id;
+        }
+
+        internal bool TryGetRatPosition(int ratId, out Vector2 position)
+        {
+            position = default;
+            var rat = Simulation?.Data.rats.Find(candidate => candidate.id == ratId);
+            if (rat == null || !Simulation.HasLayout) return false;
+            position = Simulation.RatPosition(rat);
+            return true;
+        }
+
+        // A rat reached the generator and is attacking the wire (BreakWire not finished yet).
+        internal bool WireUnderAttack => Simulation != null && Simulation.Data.wire == BasementWireState.Breaking;
+
+        // Day 5 tutorial gift: one Lv.1 plant of this kind for free, in storage. If one is already in storage (a
+        // replayed tutorial), that one is returned instead, so the gift is never doubled. 0 when not possible now.
+        internal int GrantTutorialPlant(string plantId)
+        {
+            var kind = catalog != null ? catalog.Find(plantId) : null;
+            if (kind == null || Simulation == null || !CanSpend) return 0;
+            var stored = new List<BasementOwnedPlant>();
+            StoredPlants(stored);
+            foreach (var plant in stored) if (plant.Kind == kind) return plant.InstanceId;
+            return profile.TryBuyBasementPlant(kind.PlantId, 0, out int id) ? id : 0;
         }
 
         // End-of-day checkpoint: the generator's electricity for that day, decided once and reused on retry.

@@ -9,7 +9,7 @@ using GoogleMobileAds.Api;
 
 namespace DoctorHelp
 {
-    internal enum RewardedPlacement { FortuneWheel, DartRefill }
+    internal enum RewardedPlacement { FortuneWheel, DartRefill, PatientPatience }
     internal interface IFortuneWheelAd
     {
         bool IsReady { get; }
@@ -135,7 +135,9 @@ namespace DoctorHelp
         {
             if (disposed || current.invalidated || current.earned || current.profileRevision != profileRevision) return;
             current.earned = true; // Multiple native reward callbacks still grant exactly one placement reward.
-            current.credited = profile != null && (current.placement == RewardedPlacement.DartRefill ? profile.TryEarnDartAdReward() : profile.TryEarnFortuneAdSpin());
+            // Patience is consultation-local: the scene validates the captured patient before applying +40s.
+            current.credited = current.placement == RewardedPlacement.PatientPatience ||
+                (profile != null && (current.placement == RewardedPlacement.DartRefill ? profile.TryEarnDartAdReward() : profile.TryEarnFortuneAdSpin()));
         }
         private void Finish()
         {

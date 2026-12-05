@@ -30,6 +30,32 @@ namespace DoctorHelp
         private string shownKey;
         private readonly System.Text.StringBuilder keyBuilder = new System.Text.StringBuilder();
 
+        internal bool IsOpen => gameObject.activeSelf;
+        // Action button of the top card (owned plants in storage come first), for the day 5 tutorial.
+        internal Button FirstCardButton => cards.Count > 0 && cards[0].gameObject.activeSelf ? cards[0].ActionButton : null;
+
+        // Day 5 tutorial: scrolls the list so the top card sits fully inside the viewport (it can be scrolled out of
+        // view or clipped by the mask), then returns its action button.
+        internal Button RevealFirstCard()
+        {
+            var button = FirstCardButton;
+            if (button == null || scroll == null || scroll.content == null) return button;
+            scroll.StopMovement();
+            Canvas.ForceUpdateCanvases();
+            var viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
+            var card = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, cards[0].transform);
+            var view = viewport.rect;
+            float shift = 0f;
+            if (card.max.y > view.yMax) shift = view.yMax - card.max.y;
+            else if (card.min.y < view.yMin) shift = Mathf.Min(view.yMin - card.min.y, view.yMax - card.max.y);
+            if (Mathf.Abs(shift) > .5f)
+            {
+                scroll.content.anchoredPosition += new Vector2(0f, shift);
+                Canvas.ForceUpdateCanvases();
+            }
+            return button;
+        }
+
         internal void Open(string slot, bool swapMode, BasementProtectionFlow owner)
         {
             slotId = slot;

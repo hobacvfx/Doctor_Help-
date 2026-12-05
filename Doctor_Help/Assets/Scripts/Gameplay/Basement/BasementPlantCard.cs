@@ -37,6 +37,7 @@ namespace DoctorHelp
         [SerializeField] private Text costValue;
 
         private Action action;
+        internal Button ActionButton => actionButton;
 
         private void OnEnable() => actionButton.onClick.AddListener(Activate);
         private void OnDisable() => actionButton.onClick.RemoveListener(Activate);

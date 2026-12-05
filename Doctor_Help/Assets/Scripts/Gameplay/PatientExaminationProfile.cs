@@ -41,7 +41,8 @@ namespace DoctorHelp
         private const double PatienceDuration = 45;
         private double maximumPatienceSeconds = PatienceDuration;
         private double patienceSeconds;
-        private bool patienceRunning;
+        private bool patienceRunning, rewardedPatienceClaimed;
+        internal PatienceAdOffer PatienceOffer { get; private set; } = new PatienceAdOffer();
         public bool HasArrived { get; private set; }
         internal bool HasReceivedMedicine { get; set; }
         // Patience reached 0 after arrival: the patient will walk out angry unless a decision was already made.
@@ -63,6 +64,16 @@ namespace DoctorHelp
         }
 
         internal void StopPatience() => patienceRunning = false;
+        internal bool CanReceivePatienceReward => patienceRunning && HasArrived && !rewardedPatienceClaimed &&
+            !HasReceivedMedicine && !WalkedOut && !PatienceOutHandled && !OutOfPatience && !IgnoresPatienceTimeout;
+        internal bool TryAddRewardedPatience()
+        {
+            if (!CanReceivePatienceReward) return false;
+            rewardedPatienceClaimed = true;
+            patienceSeconds += PatienceAdOffer.BonusSeconds;
+            maximumPatienceSeconds = Math.Max(maximumPatienceSeconds, patienceSeconds);
+            return true;
+        }
 
         internal void AdvancePatience(float seconds)
         {
@@ -114,6 +125,8 @@ namespace DoctorHelp
             // Initialize marks a new consultation, including reuse of a pooled patient.
             HasArrived = patienceRunning = false;
             HasReceivedMedicine = false;
+            rewardedPatienceClaimed = false;
+            PatienceOffer = new PatienceAdOffer();
             WalkedOut = PatienceOutHandled = false;
             IgnoresPatienceTimeout = false;
             stagedMedicineIds.Clear();

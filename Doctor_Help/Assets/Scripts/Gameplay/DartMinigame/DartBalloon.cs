@@ -27,6 +27,17 @@ namespace DoctorHelp
         internal Vector3 BodyCenter => transform.TransformPoint(bodyCenter);
         internal Sprite CardSprite { set => cardArt.sprite = value; }
 
+        // Balloon with its hanging reward card, in world space (tutorial focus).
+        internal Bounds VisualBounds
+        {
+            get
+            {
+                var bounds = balloon != null ? balloon.bounds : new Bounds(BodyCenter, Vector3.one);
+                if (cardArt != null && cardArt.enabled) bounds.Encapsulate(cardArt.bounds);
+                return bounds;
+            }
+        }
+
         private void Awake() => cardHome = card.localPosition;
 
         // area is in the parent's space; killY is the world height below which a falling card is hidden.

@@ -25,6 +25,8 @@ namespace DoctorHelp
         private float nextActionTime;
 
         internal BasementDefenseService Service => BasementDefenseService.Instance;
+        internal BasementProtectionPopup ProtectionPopup => protectionPopup;
+        internal BasementPlantShopPopup ShopPopup => shopPopup;
 
         // True when buying, swapping and upgrading are allowed right now (same rule as the clinic shops).
         internal bool CanChangePlants

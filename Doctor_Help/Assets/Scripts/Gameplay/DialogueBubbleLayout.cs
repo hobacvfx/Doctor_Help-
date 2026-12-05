@@ -20,6 +20,7 @@ namespace DoctorHelp
         private readonly Transform next;
         private readonly BoxCollider2D nextArea;
         private readonly AnimationClip openClip;
+        private readonly CenteredDialogueBubble centered;
         private Vector3 openedScale = Vector3.one;
         private Vector3 tailAnchor;
         private bool hasOpenedPose;
@@ -54,6 +55,7 @@ namespace DoctorHelp
         private DialogueBubbleLayout(SpriteRenderer renderer, AnimationClip openClip, TMP_Text text, GameObject next)
         {
             boxRenderer = renderer;
+            centered = renderer.GetComponent<CenteredDialogueBubble>();
             box = renderer.transform;
             this.text = text;
             textRect = text.rectTransform;
@@ -188,7 +190,7 @@ namespace DoctorHelp
         {
             var sprite = boxRenderer.sprite;
             float pixelsPerUnit = sprite.pixelsPerUnit;
-            Vector4 inset = style.ContentInsetPixels / pixelsPerUnit;
+            Vector4 inset = (centered != null ? centered.ContentInsetPixels : style.ContentInsetPixels) / pixelsPerUnit;
             float maximumTextWidth = Mathf.Max(lineHeight * 2f, maximumBoxWidth - inset.x - inset.z);
             Vector2 preferred = text.GetPreferredValues(line, maximumTextWidth, 0f);
             float textWidth = Mathf.Clamp(preferred.x, Mathf.Min(lineHeight * style.MinimumTextWidthInLines, maximumTextWidth), maximumTextWidth);
@@ -225,6 +227,7 @@ namespace DoctorHelp
             Vector2 tail = style.TailTipPixels / pixelsPerUnit;
             Vector2 spriteSize = sprite.rect.size / pixelsPerUnit;
             tailOffset = new Vector2(size.x * .5f - (spriteSize.x - tail.x), -size.y * .5f + tail.y);
+            if (centered != null) tailOffset = centered.TailOffset(size);
         }
 
         private static bool Changed(float value, float previous) => Mathf.Abs(value - previous) > Mathf.Abs(previous) * .01f;

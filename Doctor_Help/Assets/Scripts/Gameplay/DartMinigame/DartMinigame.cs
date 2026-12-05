@@ -114,6 +114,25 @@ namespace DoctorHelp
 
         internal static DartMinigame Current { get; private set; }
 
+        // For the day 4 tutorial (DartTutorialIntro): what it points at, and when the first dart leaves.
+        internal event Action DartThrown;
+        internal Camera GameCamera => gameCamera;
+        internal RectTransform DartCountArea => dartCount != null ? dartCount.rectTransform : null;
+        internal Button ThrowButton => throwButton;
+        internal bool IsStarted => started;
+        internal bool DartInFlight => flyingDart != null;
+        internal int DartsRemaining => DartsLeft;
+        internal ParticleSystem Wind => wind;
+        internal DartBalloon FirstAvailableBalloon
+        {
+            get
+            {
+                foreach (var balloon in balloons)
+                    if (balloon != null && balloon.IsAvailable) return balloon;
+                return null;
+            }
+        }
+
         private PlayerProfileService profile;
         private Camera sceneCamera;
         private int sceneCullingMask;
@@ -232,7 +251,8 @@ namespace DoctorHelp
             {
                 if (!canvas.isRootCanvas || !canvas.enabled || canvas.renderMode == RenderMode.WorldSpace ||
                     canvas.gameObject.scene != gameObject.scene || canvas.transform.IsChildOf(transform) ||
-                    canvas.GetComponentInChildren<FpsOverlay>(true) != null) continue; // Keep the FPS readout.
+                    canvas.GetComponentInChildren<FpsOverlay>(true) != null || // Keep the FPS readout
+                    canvas.GetComponentInChildren<TutorialOverlay>(true) != null) continue; // and the tutorial overlay.
                 canvas.enabled = false;
                 hiddenCanvases.Add(canvas);
             }
@@ -364,6 +384,7 @@ namespace DoctorHelp
             PlaceDart(0f);
             readyAt = Time.time + cooldownSeconds;
             RefreshUi();
+            DartThrown?.Invoke();
         }
 
         public void CancelAim()

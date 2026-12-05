@@ -12,16 +12,18 @@ namespace DoctorHelp
     public sealed class MiniGeneratorRules
     {
         [Min(.1f)] public float roundSeconds = 5f;
-        [Tooltip("Power lost per decay tick, counted from the first tap of the round.")]
-        [Min(.01f)] public float decayIntervalSeconds = .4f;
-        [Min(0)] public int decayAmount = 1;
-        [Min(0)] public int firstTapGain = 1;
+        // 2026-12-02 balance: max 20, drain 3/s (0.5 every 1/6 s), alternate +1, same button +0.5.
+        [Tooltip("Seconds between decay ticks, counted from the first tap of the round (1/6 s x 0.5 = 3 power per second).")]
+        [Min(.01f)] public float decayIntervalSeconds = 1f / 6f;
+        [Tooltip("Power lost per decay tick.")]
+        [Min(0)] public float decayAmount = .5f;
+        [Min(0)] public float firstTapGain = 1f;
         [Tooltip("Tap on the same button as the previous valid tap of this round.")]
-        [Min(0)] public int repeatTapGain = 1;
+        [Min(0)] public float repeatTapGain = .5f;
         [Tooltip("Tap on the other button than the previous valid tap of this round.")]
-        [Min(0)] public int alternateTapGain = 2;
+        [Min(0)] public float alternateTapGain = 1f;
         [Min(0)] public int minPower = 0;
-        [Min(1)] public int maxPower = 100;
+        [Min(1)] public int maxPower = 20;
 
         internal void Validate()
         {
@@ -49,7 +51,8 @@ namespace DoctorHelp
 
         public bool IsRunning { get; private set; }
         public bool IsFinished { get; private set; }
-        public int Power { get; private set; }
+        // Can be fractional (half-point taps); the reward is the whole part of what remains.
+        public float Power { get; private set; }
         public MiniGeneratorSide? LastSide { get; private set; }
         public int DecayTicksApplied => ticksApplied;
         public MiniGeneratorRules Rules => rules;
@@ -117,7 +120,7 @@ namespace DoctorHelp
             return MiniGeneratorTapResult.Added;
         }
 
-        private void Gain(int amount, MiniGeneratorSide side)
+        private void Gain(float amount, MiniGeneratorSide side)
         {
             Power = Mathf.Clamp(Power + amount, rules.minPower, rules.maxPower);
             LastSide = side; // Recorded even when clamped at the maximum.
@@ -133,7 +136,7 @@ namespace DoctorHelp
         private readonly Func<int, bool> commitReward;
         private bool claimed;
 
-        // commitReward receives the remaining power (> 0 only) and returns whether it was credited.
+        // commitReward receives the whole remaining power (> 0 only) and returns whether it was credited.
         public MiniGeneratorSession(MiniGeneratorRules rules, Func<int, bool> commitReward)
         {
             round = new MiniGeneratorRound(rules);
@@ -142,7 +145,7 @@ namespace DoctorHelp
 
         public MiniGeneratorPhase Phase { get; private set; } = MiniGeneratorPhase.Idle;
         public int RoundId { get; private set; } = 1;
-        public int Power => round.Power;
+        public float Power => round.Power;
         public int Reward { get; private set; }
         public bool RewardCredited { get; private set; }
         public bool RewardClaimed => claimed;
@@ -171,7 +174,7 @@ namespace DoctorHelp
         private void Finish()
         {
             Phase = MiniGeneratorPhase.Reward;
-            Reward = round.Power;
+            Reward = (int)Math.Floor(round.Power + 1e-4f); // Electricity is whole: half points left over are dropped.
             claimed = false;
             RewardCredited = Reward > 0 && commitReward(Reward);
             RoundEnded?.Invoke();

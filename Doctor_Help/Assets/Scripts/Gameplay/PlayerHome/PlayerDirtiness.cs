@@ -53,7 +53,7 @@ namespace DoctorHelp
         private void Refresh()
         {
             if (held) return;
-            float dirt = profile != null && profile.IsLoaded ? profile.Dirt : 0f;
+            float dirt = profile != null && profile.IsLoaded && !profile.IsDead(DinnerMember.Player) ? profile.Dirt : 0f;
             float speed = dirt >= PlayerProfileData.MaxDirt ? 1f - filthyPenalty : dirt >= SlowDirt ? 1f - slowPenalty : 1f;
             movement.SpeedMultiplier = speed;
             if (characterAnimation != null) characterAnimation.RunSpeedScale = speed;

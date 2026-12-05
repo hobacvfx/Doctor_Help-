@@ -10,10 +10,19 @@ namespace DoctorHelp.Tests
         private const MiniGeneratorSide L = MiniGeneratorSide.Left, R = MiniGeneratorSide.Right;
         private readonly List<int> credited = new List<int>();
 
+        // The logic tests below were written for the first balance (max 100, -1 every 0.4 s, +1 / alternate +2);
+        // they keep those numbers so they stay exact. The shipped defaults are checked in the "Default" tests.
+        private static MiniGeneratorRules Legacy(System.Action<MiniGeneratorRules> edit = null)
+        {
+            var rules = new MiniGeneratorRules { decayIntervalSeconds = .4f, decayAmount = 1, firstTapGain = 1,
+                repeatTapGain = 1, alternateTapGain = 2, maxPower = 100 };
+            edit?.Invoke(rules);
+            return rules;
+        }
         private MiniGeneratorSession NewSession(MiniGeneratorRules rules = null)
         {
             credited.Clear();
-            return new MiniGeneratorSession(rules ?? new MiniGeneratorRules(), amount => { credited.Add(amount); return true; });
+            return new MiniGeneratorSession(rules ?? Legacy(), amount => { credited.Add(amount); return true; });
         }
 
         [Test]
@@ -90,7 +99,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void ManySmallFramesMatchOneBigFrame()
         {
-            var a = NewSession(); var b = new MiniGeneratorSession(new MiniGeneratorRules(), _ => true);
+            var a = NewSession(); var b = new MiniGeneratorSession(Legacy(), _ => true);
             foreach (var s in new[] { a, b })
             {
                 s.Tap(L, 0);
@@ -125,7 +134,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void LastSideIsRecordedAtMaxSoNextAlternateCountsFromIt()
         {
-            var rules = new MiniGeneratorRules { maxPower = 3 };
+            var rules = Legacy(r => r.maxPower = 3);
             var session = NewSession(rules);
             session.Tap(L, 0);    // 1
             session.Tap(R, .01);  // 3
@@ -154,7 +163,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void TapJustBeforeDeadlineStillCounts()
         {
-            var rules = new MiniGeneratorRules { decayAmount = 0 };
+            var rules = Legacy(r => r.decayAmount = 0);
             var session = NewSession(rules);
             session.Tap(L, 0);
             Assert.AreEqual(MiniGeneratorTapResult.Added, session.Tap(R, 4.999));
@@ -187,7 +196,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void ClaimPresentsCreditedAmountWithoutCreditingAgain()
         {
-            var session = NewSession(new MiniGeneratorRules { decayAmount = 0 });
+            var session = NewSession(Legacy(r => r.decayAmount = 0));
             session.Tap(L, 0); session.Tap(R, .1); session.Tap(L, .2); // 5
             session.Advance(5);
             Assert.IsTrue(session.TryClaim(out int amount));
@@ -199,7 +208,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void RepeatedRoundsCreditEachRoundOnce()
         {
-            var session = NewSession(new MiniGeneratorRules { decayAmount = 0 });
+            var session = NewSession(Legacy(r => r.decayAmount = 0));
             for (int r = 0; r < 3; r++)
             {
                 double t = r * 100;
@@ -230,7 +239,7 @@ namespace DoctorHelp.Tests
         [Test]
         public void CancelAfterCommittedRewardKeepsCredit()
         {
-            var session = NewSession(new MiniGeneratorRules { decayAmount = 0 });
+            var session = NewSession(Legacy(r => r.decayAmount = 0));
             session.Tap(L, 0);
             session.Advance(5);
             session.Cancel();
@@ -249,18 +258,48 @@ namespace DoctorHelp.Tests
             Assert.AreEqual(10, round.Power);
             Assert.IsTrue(round.Advance(3));
             Assert.AreEqual(0, round.Power);
-            Assert.AreEqual(12, new MiniGeneratorRound(new MiniGeneratorRules()).MaxDecayTicks);
+            Assert.AreEqual(12, new MiniGeneratorRound(Legacy()).MaxDecayTicks);
         }
 
         [Test]
         public void FailedCreditIsNotPresentedAsGain()
         {
-            var session = new MiniGeneratorSession(new MiniGeneratorRules { decayAmount = 0 }, _ => false);
+            var session = new MiniGeneratorSession(Legacy(r => r.decayAmount = 0), _ => false);
             session.Tap(L, 0);
             session.Advance(5);
             Assert.IsFalse(session.RewardCredited);
             Assert.IsTrue(session.TryClaim(out int amount));
             Assert.AreEqual(0, amount);
+        }
+        [Test]
+        public void DefaultBalanceHalfPointsCapAndThreePerSecondDrain()
+        {
+            var rules = new MiniGeneratorRules();
+            Assert.AreEqual(20, rules.maxPower);
+            var session = new MiniGeneratorSession(rules, amount => { credited.Add(amount); return true; });
+            credited.Clear();
+            session.Tap(L, 0); session.Tap(L, .01); session.Tap(R, .02); session.Tap(L, .03); // 1 + 0.5 + 1 + 1
+            Assert.AreEqual(3.5f, session.Power, 1e-5f);
+            session.Advance(1.001); // 6 ticks of 0.5 in the first second = 3
+            Assert.AreEqual(.5f, session.Power, 1e-5f);
+            Assert.AreEqual(29, new MiniGeneratorRound(rules).MaxDecayTicks); // 1/6 .. 29/6 s, the 5 s tick is not applied
+        }
+
+        [Test]
+        public void DefaultPowerCapsAtTwentyAndRewardDropsTheHalfPoint()
+        {
+            var full = new MiniGeneratorSession(new MiniGeneratorRules(), amount => { credited.Add(amount); return true; });
+            credited.Clear();
+            full.Tap(L, 0);
+            for (int i = 1; i <= 40; i++) full.Tap(i % 2 == 0 ? L : R, i * .0001);
+            Assert.AreEqual(20f, full.Power, 1e-5f);
+
+            var half = new MiniGeneratorSession(new MiniGeneratorRules { decayAmount = 0 }, amount => { credited.Add(amount); return true; });
+            half.Tap(L, 0); half.Tap(L, .1); half.Tap(R, .2); half.Tap(R, .3); // 1 + 0.5 + 1 + 0.5 = 3
+            half.Tap(R, .4);                                                     // 3.5
+            Assert.IsTrue(half.Advance(5));
+            Assert.AreEqual(3, half.Reward); // whole electricity only
+            CollectionAssert.AreEqual(new[] { 3 }, credited);
         }
     }
 }

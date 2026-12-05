@@ -41,17 +41,23 @@ namespace DoctorHelp
         }
 
         // Flies icons from a screen point into the bar. Call after the profile is credited.
-        internal void FlyReward(CurrencyKind kind, int amount, Vector2 screenFrom, bool alreadyHeld = false)
+        internal void FlyReward(CurrencyKind kind, int amount, Vector2 screenFrom, bool alreadyHeld = false, Action completed = null)
         {
-            if (amount <= 0) return;
+            if (amount <= 0) { completed?.Invoke(); return; }
             var icon = Icon(kind);
             if (!isActiveAndEnabled || flightLayer == null || icon == null)
             {
                 if (alreadyHeld) Release(kind, amount);
+                completed?.Invoke();
                 return;
             }
             if (!alreadyHeld) Hold(kind, amount);
-            StartCoroutine(SpawnIcons(kind, amount, screenFrom, icon, null));
+            int remaining = RewardIconCount(amount);
+            StartCoroutine(SpawnIcons(kind, amount, screenFrom, icon, share =>
+            {
+                Release(kind, share);
+                if (--remaining == 0) completed?.Invoke();
+            }));
         }
 
         // Same icon flight for a bar whose amount text is driven by its owner (the end-of-day report, whose

@@ -14,6 +14,7 @@ namespace DoctorHelp
         [SerializeField] private RectTransform treatmentsRoot;
         [SerializeField] private Image treatmentPrefab;
         [SerializeField] private Sprite telephoneSprite;
+        [SerializeField] private Sprite rockSprite;
         [SerializeField] private string emptyDescription = "No symptoms recorded.";
         private readonly List<Image> images = new List<Image>();
         private readonly List<Image> treatments = new List<Image>();
@@ -40,6 +41,8 @@ namespace DoctorHelp
                 var sprite = art.Find(id);
                 if (sprite != null) sprites.Add(sprite);
             }
+            var diseaseArt = art.FindDisease(disease.Id);
+            if (diseaseArt != null) { sprites.Clear(); sprites.Add(diseaseArt); }
             RefreshDiscovery();
             for (int i = 0; i < Mathf.Max(sprites.Count, images.Count); i++)
             {
@@ -75,10 +78,15 @@ namespace DoctorHelp
         private void BindTreatments(SicknessDefinition disease, PillProfile pills)
         {
             if (treatmentsRoot == null || treatmentPrefab == null || telephoneSprite == null || pills == null)
-                throw new InvalidOperationException("Casebook treatment column references are incomplete.");
+                throw new InvalidOperationException($"Casebook treatment references: root={treatmentsRoot != null}, template={treatmentPrefab != null}, phone={telephoneSprite != null}, pills={pills != null}.");
             if (treatments.Count == 0) treatments.AddRange(treatmentsRoot.GetComponentsInChildren<Image>(true));
             var sprites = new List<Sprite>();
             if (disease.Treatment == SicknessTreatment.ReportToPolice) sprites.Add(telephoneSprite);
+            else if (disease.Treatment == SicknessTreatment.RemoveGhosts)
+            {
+                if (rockSprite == null) throw new InvalidOperationException("Casebook Remove Flies needs a rock icon.");
+                sprites.Add(rockSprite);
+            }
             else if (disease.Treatment == SicknessTreatment.RequiredPills)
             {
                 var used = new HashSet<string>();
@@ -104,6 +112,15 @@ namespace DoctorHelp
             LayoutImages(treatmentsRoot, treatments);
         }
 
+        private Vector2 lastIllustrationSize, lastTreatmentSize;
+        // Layout groups can resolve the child frames after Bind. Reflow only when their size changes.
+        private void LateUpdate()
+        {
+            if (illustrationsRoot != null && illustrationsRoot.rect.size != lastIllustrationSize)
+            { lastIllustrationSize = illustrationsRoot.rect.size; LayoutIllustrations(); }
+            if (treatmentsRoot != null && treatmentsRoot.rect.size != lastTreatmentSize)
+            { lastTreatmentSize = treatmentsRoot.rect.size; LayoutImages(treatmentsRoot, treatments); }
+        }
         private void OnRectTransformDimensionsChange()
         {
             LayoutIllustrations();

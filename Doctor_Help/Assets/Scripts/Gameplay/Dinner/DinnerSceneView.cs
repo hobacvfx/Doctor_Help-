@@ -150,6 +150,7 @@ namespace DoctorHelp
         public void SetEndDayBusy(bool busy) => hud.SetBusy(busy);
         public void ShowEndDayError(string message)
         {
+            HoldFamilySkins(false);
             RestoreInterface();
             blackCover.alpha = 0f;
             blackCover.blocksRaycasts = false;
@@ -166,11 +167,22 @@ namespace DoctorHelp
             var catalog = DinnerCatalog.Load();
             string playerFood = profile.DinnerFoodEaten(DinnerMember.Player);
             string wifeFood = profile.DinnerFoodEaten(DinnerMember.Wife);
-            playerFed = !string.IsNullOrEmpty(playerFood);
-            wifeFed = !string.IsNullOrEmpty(wifeFood);
+            playerFed = !profile.IsDead(DinnerMember.Player) && !string.IsNullOrEmpty(playerFood);
+            wifeFed = !profile.IsDead(DinnerMember.Wife) && !string.IsNullOrEmpty(wifeFood);
             // Use the food's nutritional value, independently of the stat cap and tomorrow's decay.
             mealHunger = (catalog.Find(playerFood)?.HungerGain ?? 0f) + (catalog.Find(wifeFood)?.HungerGain ?? 0f);
             endPresentationComplete = false;
+            HoldFamilySkins(true);
+        }
+        private void HoldFamilySkins(bool hold)
+        {
+            foreach (var actor in new[] { Player, Wife })
+            {
+                var skin = actor != null ? actor.GetComponent<FamilySkinVisual>() : null;
+                if (skin == null) continue;
+                skin.DeferRefresh = hold;
+                if (!hold) skin.Refresh();
+            }
         }
 
         public async Task PresentEndDayAsync(CancellationToken token)

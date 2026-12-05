@@ -7,6 +7,8 @@ namespace DoctorHelp
     public sealed class TutorialOverlay : MaskableGraphic
     {
         [SerializeField] private RectTransform hand, caption;
+        [Tooltip("Second finger for two-button taps. Empty: a copy of the hand is made when first needed.")]
+        [SerializeField] private RectTransform secondHand;
         [SerializeField] private Text instruction;
         [SerializeField] private Button reviewNext;
         [SerializeField] private Color reviewMaskColor = new Color(0, 0, 0, .9f);
@@ -109,7 +111,13 @@ namespace DoctorHelp
             this.readingArea = readingArea;
             gameObject.SetActive(true);
             SetReview(step.Action == TutorialAction.ReviewSymptoms || step.Action == TutorialAction.ExplainStain ||
-                step.Action == TutorialAction.ExplainXrayPower || step.Action == TutorialAction.ExplainDiscoveredSymptoms, step.Action);
+                step.Action == TutorialAction.ExplainXrayPower || step.Action == TutorialAction.ExplainDiscoveredSymptoms ||
+                step.Action == TutorialAction.ExplainMiniGeneratorTaps || step.Action == TutorialAction.ExplainDartCount ||
+                step.Action == TutorialAction.ExplainDartBalloon || step.Action == TutorialAction.ExplainDartWind ||
+                step.Action == TutorialAction.ExplainMainObjective || step.Action == TutorialAction.ExplainQuestNeedle,
+                step.Action);
+            if (secondHand != null && step.Action != TutorialAction.PlayMiniGenerator &&
+                step.Action != TutorialAction.ExplainMiniGeneratorTaps) secondHand.gameObject.SetActive(false);
             SetDimmed(step.Action == TutorialAction.SelectClean);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenBounds.min, null, out var min);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenBounds.max, null, out var max);
@@ -171,12 +179,43 @@ namespace DoctorHelp
             caption.anchoredPosition = new Vector2(0, Mathf.Clamp(y, minY, bounds.yMax - halfHeight - 18));
         }
 
+        // Two fingers tapping two targets in turn (mini generator tutorial), with the same tap pose as the hand.
+        // Returns which finger touched down this frame: bit 0 = first, bit 1 = second.
+        internal int PresentAlternateTaps(Rect screenBounds, TutorialStep step, Vector2 first, Vector2 second)
+        {
+            Present(screenBounds, step, showHand: false);
+            if (secondHand == null)
+            {
+                secondHand = Instantiate(hand, hand.parent, false);
+                secondHand.name = hand.name + " (second finger)";
+            }
+            float phase = Mathf.Repeat(Time.unscaledTime / tapPeriod, 1);
+            int touched = PlaceTapFinger(hand, first, phase, step, ref firstPress) ? 1 : 0;
+            if (PlaceTapFinger(secondHand, second, Mathf.Repeat(phase + .5f, 1), step, ref secondPress)) touched |= 2;
+            return touched;
+        }
+
+        private float firstPress, secondPress;
+
+        private bool PlaceTapFinger(RectTransform finger, Vector2 screenPoint, float phase, TutorialStep step, ref float previousPress)
+        {
+            finger.gameObject.SetActive(true);
+            float press = Mathf.Clamp01(tapPose.Evaluate(phase));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenPoint, null, out var anchor);
+            finger.anchoredPosition = anchor + step.HandOffset + Vector2.down * (tapTravel * (1 - press));
+            finger.localScale = Vector3.one * Mathf.Lerp(1, .9f, press);
+            bool touched = press >= .9f && previousPress < .9f;
+            previousPress = press;
+            return touched;
+        }
+
         public void Block()
         {
             gameObject.SetActive(true);
             SetReview(false);
             SetDimmed(false);
             hand.gameObject.SetActive(false);
+            if (secondHand != null) secondHand.gameObject.SetActive(false);
             draggingPreview = false;
             caption.gameObject.SetActive(false);
             readingArea = null;

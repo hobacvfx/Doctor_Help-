@@ -15,6 +15,15 @@ namespace DoctorHelp
         private Renderer generatorRenderer;
         private bool actionPositioned;
 
+        // World bounds of the equipped generator model (rat cutscenes centre the camera on it).
+        internal bool TryGetGeneratorBounds(out Bounds bounds)
+        {
+            var visual = furniture != null ? furniture.EquippedVisual : null;
+            var renderer = visual != null ? visual.GetComponent<Renderer>() : null;
+            bounds = renderer != null ? renderer.bounds : default;
+            return renderer != null && bounds.size.sqrMagnitude > 0f;
+        }
+
         private void OnEnable()
         {
             if (legacyGenerator != null) legacyGenerator.gameObject.SetActive(false);
@@ -26,7 +35,9 @@ namespace DoctorHelp
         {
             // Hide the previous action before revealing its replacement.
             if (operating && repairButton != null) repairButton.gameObject.SetActive(false);
-            if (upgradeEntrance != null) upgradeEntrance.SetAvailable(operating);
+            // The generator runs from day 1 but can be upgraded only from the defense start day (day 3).
+            var defense = BasementDefenseService.Instance;
+            if (upgradeEntrance != null) upgradeEntrance.SetAvailable(operating && defense != null && defense.DefenseUnlocked);
             if (!operating && repairButton != null) repairButton.gameObject.SetActive(true);
             var visual = furniture != null ? furniture.EquippedVisual : null;
             if (visual != null && visual.TryGetComponent<GeneratorAnimationController>(out var generator))

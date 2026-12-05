@@ -69,6 +69,9 @@ namespace DoctorHelp
             if (busy || profile == null || !profile.IsLoaded) return;
             foreach (var status in statuses)
             {
+                bool dead = profile.IsDead(status.Member);
+                status.gameObject.SetActive(!dead);
+                if (dead) continue;
                 // Preview only the reserved food; the actual profile is changed by the End day checkpoint.
                 var meal = catalog?.Find(profile.DinnerPreparedFood(status.Member));
                 float predicted = status.Stat == DinnerStat.Hunger
@@ -79,6 +82,8 @@ namespace DoctorHelp
             float threshold = catalog != null ? catalog.MedicineSlotBelowHealth : 8f;
             foreach (var slot in slots)
             {
+                if (profile.IsDead(slot.Member)) { slot.gameObject.SetActive(false); continue; }
+                slot.gameObject.SetActive(true);
                 if (slot.Accepts == DinnerSupplyKind.Food)
                 {
                     var eaten = catalog?.Find(profile.DinnerFoodEaten(slot.Member));

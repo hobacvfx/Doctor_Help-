@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace DoctorHelp
 {
-    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(150), DisallowMultipleComponent]
     public sealed class NpcDialogue : MonoBehaviour
     {
         private const float StreetOutburstLift = 2.7f;
@@ -47,6 +47,7 @@ namespace DoctorHelp
         // or bigger body animations never move or re-wrap the bubble.
         private Vector3? speakerEdge;
         private DialogueBubbleLayout layout;
+        private CenteredDialogueBubble centeredBubble;
         private string[] lines = Array.Empty<string>();
         private string ambientLine;
         private bool streetOutburst;
@@ -56,6 +57,9 @@ namespace DoctorHelp
         private float animationTime;
         private float holdRemaining;
 
+        [SerializeField, Min(0)] private float scriptedHeadGap = .15f;
+        internal bool AnchorScriptedTailToHead { get; set; }
+        internal SpriteRenderer HeadRenderer => head;
         internal bool IsShowing => phase != Phase.Hidden;
         internal bool TryGetClueText(out TMP_Text text)
         {
@@ -292,14 +296,26 @@ namespace DoctorHelp
             if (camera == null) return;
             bool examination = IsExamination;
             Vector3 anchor = streetOutburst ? layout.TailAnchor + Vector3.up * StreetOutburstLift : layout.TailAnchor;
+            if (centeredBubble != null && head != null)
+            {
+                var headBounds = head.bounds;
+                anchor = chatBox.transform.parent.InverseTransformPoint(new Vector3(headBounds.center.x,
+                    headBounds.max.y + centeredBubble.HeadGap, chatBox.transform.position.z));
+            }
             float rightLimit = examination ? SpeakerLeftEdge(camera) : float.PositiveInfinity;
-            if (customHold != null && scriptedWorldLift > 0f)
+            if (customHold != null && AnchorScriptedTailToHead && head != null)
+            {
+                var scriptedHeadBounds = head.bounds;
+                anchor = chatBox.transform.parent.InverseTransformPoint(new Vector3(scriptedHeadBounds.center.x,
+                    scriptedHeadBounds.max.y + scriptedHeadGap, chatBox.transform.position.z));
+            }
+            if (customHold != null && !AnchorScriptedTailToHead && scriptedWorldLift > 0f)
             {
                 var parent = chatBox.transform.parent;
                 anchor = parent.InverseTransformPoint(parent.TransformPoint(anchor) + Vector3.up * scriptedWorldLift);
             }
             Vector3 anchorWorld = chatBox.transform.parent.TransformPoint(anchor);
-            float cutsceneWidth = customHold != null
+            float cutsceneWidth = customHold != null && centeredBubble == null
                 ? Mathf.Max(1f, camera.WorldToScreenPoint(anchorWorld).x - Mathf.Max(camera.pixelRect.xMin, ScreenSafeArea.Current.xMin) - screenPadding)
                 : float.PositiveInfinity;
             if (!layout.Apply(camera, anchor,
@@ -449,12 +465,14 @@ namespace DoctorHelp
             HideContents();
             if (chatBox != null) chatBox.SetActive(false);
         }
+        internal void CancelSpeech() => HideBox();
 
         private void Awake()
         {
             if (chatBox != null)
             {
                 boxRenderer = chatBox.GetComponent<SpriteRenderer>();
+                centeredBubble = chatBox.GetComponent<CenteredDialogueBubble>();
                 layout = DialogueBubbleLayout.Create(chatBox, chatBoxClip, dialogueText, nextObject);
                 head = FindHead();
             }

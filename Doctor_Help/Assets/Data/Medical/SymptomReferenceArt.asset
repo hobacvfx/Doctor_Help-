@@ -12,6 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41b54d0cbfafcf549ab01063d0f2f568, type: 3}
   m_Name: SymptomReferenceArt
   m_EditorClassIdentifier: Assembly-CSharp::DoctorHelp.SymptomReferenceArt
+  diseaseSource: {fileID: 11400000, guid: 51b3b5f1533ba3a46a9fa7191b539dfb, type: 2}
+  diseaseIllustrations:
+  - sicknessId: b5e06d1d7b2e459380ace3a0fe06b3d3
+    sprite: {fileID: 21300000, guid: 32c7f5121b3b7b14eb509f5be4e73903, type: 3}
+  - sicknessId: 25be672cbb8c4af5ba855e99d8f8133b
+    sprite: {fileID: 21300000, guid: 099e13835259bc140b6d9adc90711674, type: 3}
+  - sicknessId: 42ee7a9a38694d838b495736ea12cb20
+    sprite: {fileID: 21300000, guid: 95cd42054cb4fc94ea43c5b3a9c84d8d, type: 3}
+  - sicknessId: 779507f7a91843d8bbe143a5a2400021
+    sprite: {fileID: 21300000, guid: 5a92ce2c5c38f1845a7bf7826535e40a, type: 3}
+  - sicknessId: b09d50f81fe14efab382c302f5b19ef0
+    sprite: {fileID: 21300000, guid: b064a16408c046c409189c1b30689da5, type: 3}
+  - sicknessId: e659156e77fa4a84b852a36f23090055
+    sprite: {fileID: 21300000, guid: c11d092274d7b3d419b9c87ba5731483, type: 3}
+  - sicknessId: 420888271cbf4de8947e7ef841c5e315
+    sprite: {fileID: 21300000, guid: e2c619ebb3dad454a97c85b7ee38ec5c, type: 3}
   source: {fileID: 11400000, guid: fd6823cbade36444ab4130a73f177fd6, type: 2}
   illustrations:
   - symptomId: 3faa1f876c2a48f783d453e90ad80866

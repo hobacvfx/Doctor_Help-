@@ -195,6 +195,7 @@ MonoBehaviour:
   treatmentsRoot: {fileID: 9170593750722561560}
   treatmentPrefab: {fileID: 2842290674323031340}
   telephoneSprite: {fileID: 8017443051168166975, guid: 17fa2e449556b414a8f01e838d800108, type: 3}
+  rockSprite: {fileID: 21300000, guid: f66c280173e4b524ca3e3ddc88e07528, type: 3}
   emptyDescription: No symptoms recorded.
 --- !u!1 &1623270727360152837
 GameObject:

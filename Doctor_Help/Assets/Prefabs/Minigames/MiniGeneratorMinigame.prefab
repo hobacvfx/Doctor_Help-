@@ -565,13 +565,13 @@ MonoBehaviour:
     fill: {fileID: 8157153160711348553}
   rules:
     roundSeconds: 5
-    decayIntervalSeconds: 0.4
-    decayAmount: 1
+    decayIntervalSeconds: 0.16666667
+    decayAmount: 0.5
     firstTapGain: 1
-    repeatTapGain: 1
-    alternateTapGain: 2
+    repeatTapGain: 0.5
+    alternateTapGain: 1
     minPower: 0
-    maxPower: 100
+    maxPower: 20
   safeArea: {fileID: 1871328279966579131}
   pressSurface: {fileID: 1232302470974825784}
   powerValue: {fileID: 1922683174297006789}
@@ -741,7 +741,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: 0 / 100
+  m_Text: 0 / 20
 --- !u!1 &8955496045701232413
 GameObject:
   m_ObjectHideFlags: 0

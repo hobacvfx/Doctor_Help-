@@ -36,7 +36,7 @@ MonoBehaviour:
     HandOffset: {x: 0, y: 0}
   - Action: 15
     Tool: 0
-    Instruction: X-ray uses 1 energy per second while scanning.
+    Instruction: X-ray uses 2 energy per second while scanning.
     Padding: 6
     RequireWormInLens: 0
     HoldArea: {x: 0.26, y: 0.2}

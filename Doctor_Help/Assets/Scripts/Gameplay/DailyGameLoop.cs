@@ -116,7 +116,9 @@ namespace DoctorHelp
                 ids => profile.TryGive(patients.CurrentPatient, pills, ids, out var error) ? null : error,
                 reason => profile.TryReportToPolice(patients.CurrentPatient, reason, out var error) ? null : error,
                 () => profile.TryDecline(patients.CurrentPatient, out var error) ? null : error);
-            preparation = new PreparationState(scenes, profile, OpenClinic);
+            // Day 4 opens in the Street while the dart booth tutorial is still due (DartTutorialIntro).
+            preparation = new PreparationState(scenes, profile, OpenClinic,
+                () => DartTutorialIntro.IsDue(profile, this) ? DartTutorialIntro.SceneName : null);
             // Evaluated once at the end of the clinic session: patients, earnings and per-minute gold are frozen
             // here; time spent on the report or at Dinner does not change them.
             snapshots = new DayResultSnapshotService(
@@ -163,10 +165,10 @@ namespace DoctorHelp
         private void Update()
         {
             // Furniture gold per minute counts active play only; pause and background are excluded.
-            if (!skipClockFrame && !applicationPaused && !applicationUnfocused)
+            if (!skipClockFrame && !applicationPaused && !applicationUnfocused && !OfficeRewardedAdPause.Active)
                 PlayerProfileService.Instance?.AddPlaySeconds(Mathf.Min(Time.unscaledDeltaTime, Time.maximumDeltaTime));
             Clock.Tick(skipClockFrame ? 0 : Time.unscaledDeltaTime,
-                applicationPaused || applicationUnfocused || FirstRunTutorial.Instance?.PausesClinicClock == true);
+                applicationPaused || applicationUnfocused || OfficeRewardedAdPause.Active || FirstRunTutorial.Instance?.PausesClinicClock == true);
             skipClockFrame = false;
         }
         private void OnApplicationPause(bool paused) { applicationPaused = paused; skipClockFrame = true; }
@@ -178,6 +180,7 @@ namespace DoctorHelp
             clientLimitReached = false;
             var profile = PlayerProfileService.Instance;
             ghostRatingPenalty = profile != null && profile.IsLoaded ? ClinicDemand.HomeGhostRatingPenalty(profile.GhostNumber) : 0f;
+            if (profile != null && !profile.CanWork) return;
             if (profile != null && profile.IsLoaded) profile.BeginWorkingDay();
             GetComponent<FirstRunTutorial>()?.OnClinicOpened();
             Clock.Open(operatingSeconds);

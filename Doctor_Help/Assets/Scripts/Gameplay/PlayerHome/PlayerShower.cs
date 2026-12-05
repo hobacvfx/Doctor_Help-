@@ -21,7 +21,10 @@ namespace DoctorHelp
         [SerializeField] private Transform waterPourPoint;
         [SerializeField, Min(0f)] private float pourSeconds = 2f;
         [SerializeField, Min(0f)] private float pourFadeSeconds = 1f;
-        [SerializeField, Min(0)] private int waterCost = 50;
+        [SerializeField, Min(0), Tooltip("Clean water cost when dirt is at or above Heavy Dirt Threshold.")] private int waterCost = 20;
+        [SerializeField, Min(0), Tooltip("Clean water cost while dirty but below Heavy Dirt Threshold.")] private int lightWaterCost = 10;
+        [SerializeField, Min(.5f), Tooltip("First smelly tier (4 dirt) by default. Clean players cannot shower.")]
+        private float heavyDirtThreshold = PlayerDirtiness.SmellyDirt;
         [SerializeField, Min(0f)] private float dirtRemoved = 3f;
         [Header("Not enough water")]
         [SerializeField] private GameObject warning;
@@ -83,7 +86,7 @@ namespace DoctorHelp
         {
             if (profile == null || !profile.IsLoaded) return;
             if (profile.Dirt <= 0f) return; // Already clean: nothing to wash off, so the shower stays off.
-            int cost = waterCost;
+            int cost = WaterCostFor(profile.Dirt);
             if (profile.Water < cost)
             {
                 ShowWarning();
@@ -98,6 +101,7 @@ namespace DoctorHelp
             warningUntil = Time.time + warningSeconds;
             warning.SetActive(true);
         }
+        internal int WaterCostFor(float dirt) => dirt <= 0f ? 0 : dirt >= heavyDirtThreshold ? waterCost : lightWaterCost;
 
         private IEnumerator Shower(int cost)
         {

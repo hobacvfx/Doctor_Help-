@@ -60,6 +60,8 @@ namespace DoctorHelp
             {
                 if (preferenceKey != null) PlayerPrefs.DeleteKey(preferenceKey);
                 PlayerPrefs.DeleteKey(HauntedCompletedKey);
+                PlayerPrefs.DeleteKey(PowerOutageIntro.CompletedKey);
+                PlayerPrefs.DeleteKey(RatDefenseIntro.CompletedKey);
                 PlayerPrefs.Save();
             }
         }

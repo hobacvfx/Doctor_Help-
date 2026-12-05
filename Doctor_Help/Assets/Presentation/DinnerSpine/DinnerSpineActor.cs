@@ -21,6 +21,7 @@ namespace DoctorHelp.DinnerSpinePresentation
         private GameObject jawParts;
         private Transform lowerJaw;
         private bool originalHeadVisible;
+        private Sprite familyHead, familyUpper, familyLower;
         [SerializeField] private RuntimeAnimatorController dinnerIdleController;
         private Transform activeAll;
         private bool[] mouthVisibility = Array.Empty<bool>();
@@ -52,7 +53,8 @@ namespace DoctorHelp.DinnerSpinePresentation
         // Use only after the gameplay transaction has succeeded. BiteReached is a visual/sound hook.
         public bool TryPlayEat()
         {
-            if (!ready || !isActiveAndEnabled || IsEating) return false;
+            if (!ready || !isActiveAndEnabled || IsEating ||
+                GetComponent<DoctorHelp.FamilySkinVisual>()?.ShownSkin == DoctorHelp.FamilySkin.Ghost) return false;
             chewingOnly = false; cycles = 0;
             StartClip("Eat", false);
             return true;
@@ -60,7 +62,7 @@ namespace DoctorHelp.DinnerSpinePresentation
 
         public void PlayChewLoop()
         {
-            if (!ready) return;
+            if (!ready || GetComponent<DoctorHelp.FamilySkinVisual>()?.ShownSkin == DoctorHelp.FamilySkin.Ghost) return;
             chewingOnly = true; cycles = 0;
             StartClip("Chew", true);
         }
@@ -127,6 +129,7 @@ namespace DoctorHelp.DinnerSpinePresentation
             if (baseVisualRoot != null) baseVisualRoot.gameObject.SetActive(false);
             ConfigureIdleAnimator();
             RefreshJawPose();
+            GetComponent<DoctorHelp.FamilySkinVisual>()?.BindAppearance(visual);
             return true;
         }
 
@@ -160,9 +163,12 @@ namespace DoctorHelp.DinnerSpinePresentation
         private void BuildJawSlices(Transform visual)
         {
             ReleaseJawSlices();
-            if (jawSourceSprite == null || upperHeadSlice == null || lowerJawSlice == null) return;
+            var source = familyHead != null ? familyHead : jawSourceSprite;
+            var upper = familyHead != null ? familyUpper : upperHeadSlice;
+            var lower = familyHead != null ? familyLower : lowerJawSlice;
+            if (source == null || upper == null || lower == null) return;
             var head = visual.GetComponentsInChildren<SpriteRenderer>(true).FirstOrDefault(r =>
-                r.name == "Head" && r.sprite == jawSourceSprite);
+                r.name == "Head" && r.sprite == source);
             if (head == null || head.drawMode == SpriteDrawMode.Tiled) return;
             originalHead = head; originalHeadVisible = head.enabled;
             jawParts = new GameObject("Dinner Jaw Split");
@@ -171,10 +177,17 @@ namespace DoctorHelp.DinnerSpinePresentation
             Vector2 full = head.sprite.rect.size / head.sprite.pixelsPerUnit;
             Vector2 scale = head.drawMode == SpriteDrawMode.Sliced ? new Vector2(head.size.x / full.x, head.size.y / full.y) : Vector2.one;
             jawParts.transform.localScale = new Vector3(scale.x * (head.flipX ? -1 : 1), scale.y * (head.flipY ? -1 : 1), 1);
-            AddJawRenderer("Upper Head", upperHeadSlice, Vector3.zero, head);
-            float seam = (lowerJawSlice.rect.height - jawSourceSprite.pivot.y) / jawSourceSprite.pixelsPerUnit;
-            lowerJaw = AddJawRenderer("Lower Jaw", lowerJawSlice, new Vector3(0, seam, 0), head).transform;
+            AddJawRenderer("Upper Head", upper, Vector3.zero, head);
+            float seam = (lower.rect.height - source.pivot.y) / source.pixelsPerUnit;
+            lowerJaw = AddJawRenderer("Lower Jaw", lower, new Vector3(0, seam, 0), head).transform;
             head.enabled = originalHeadVisible;
+        }
+        public void SetFamilyHead(Sprite source, Sprite upper, Sprite lower)
+        {
+            familyHead = source; familyUpper = upper; familyLower = lower;
+            if (activeAll == null) return;
+            BuildJawSlices(activeAll);
+            RefreshJawPose();
         }
         private SpriteRenderer AddJawRenderer(string name, Sprite sprite, Vector3 localPosition, SpriteRenderer source)
         {

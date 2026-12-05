@@ -21,6 +21,12 @@ namespace DoctorHelp
         [SerializeField, Range(.1f, 1f)] private float distanceScale = .35f;
         [SerializeField, Min(0)] private float arcHeight = .45f;
         [SerializeField, Min(.1f)] private float cooldownSeconds = 1f;
+        [Tooltip("The Give Pills button on the Desk. The Throw Rock button sits centered just below it, under the " +
+                 "desk top (2026-12-02); the framing changes with the screen aspect, so the button follows it. " +
+                 "Empty keeps the button where the scene placed it.")]
+        [SerializeField] private Renderer throwButtonBelow;
+        [Tooltip("Gap between the bottom of Give Pills and the top of the Throw Rock button, in canvas units.")]
+        [SerializeField, Min(0)] private float throwButtonClearance = 8f;
 
         private sealed class Orbit
         {
@@ -160,6 +166,27 @@ namespace DoctorHelp
         {
             bool show = available && ghosts.Count > 0;
             if (aimInput.gameObject.activeSelf != show) aimInput.gameObject.SetActive(show);
+            if (show) PlaceButtonBelowGivePills();
+        }
+
+        // Centers the button under Give Pills, its top just below the pills' bottom, kept inside the Safe Area.
+        private void PlaceButtonBelowGivePills()
+        {
+            if (throwButtonBelow == null || !throwButtonBelow.gameObject.activeInHierarchy || examinationCamera == null ||
+                aimInput.transform is not RectTransform button || button.parent is not RectTransform area) return;
+            var bounds = throwButtonBelow.bounds;
+            var anchor = examinationCamera.WorldToScreenPoint(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            var canvas = button.GetComponentInParent<Canvas>();
+            var uiCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(area, anchor, uiCamera, out var local)) return;
+            var areaRect = area.rect;
+            float height = button.rect.height, halfWidth = button.rect.width * .5f;
+            float top = Mathf.Clamp(local.y - areaRect.yMin - throwButtonClearance, height, Mathf.Max(height, areaRect.height));
+            float x = Mathf.Clamp(local.x - areaRect.center.x, -areaRect.width * .5f + halfWidth, areaRect.width * .5f - halfWidth);
+            // Bottom-center anchor with a top-center pivot: the anchored y is the button top above the Safe Area bottom.
+            button.anchorMin = button.anchorMax = new Vector2(.5f, 0f);
+            button.pivot = new Vector2(.5f, 1f);
+            button.anchoredPosition = new Vector2(x, top);
         }
 
         public bool TryBeginAim()

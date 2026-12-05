@@ -23,6 +23,8 @@ namespace DoctorHelp
         internal const int Lifetime = 5;
         internal const int MaxStainsPerVisitor = 2;
         internal const int VariantCount = 6;
+        // Stars each dirty (smelly/bleeding) visitor's uncleaned stains take from every review (2026-12-02: x2, was 0.5).
+        internal const float StarPenaltyPerDirtyVisitor = 1f;
         public int day;
         public List<ClinicVisitorDirt> visitors = new();
         public float remainingFraction = 1f;
@@ -66,7 +68,7 @@ namespace DoctorHelp
                 int dirtyVisitors = 0;
                 foreach (var visitor in visitors)
                     if (visitor != ClinicVisitorDirt.None) dirtyVisitors++;
-                return dirtyVisitors * 0.5f * remainingFraction;
+                return dirtyVisitors * StarPenaltyPerDirtyVisitor * remainingFraction;
             }
         }
 

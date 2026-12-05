@@ -25,7 +25,10 @@ namespace DoctorHelp
         [SerializeField] private NewspaperPortraitCatalog portraits;
         [SerializeField] private Button continueButton;
         [SerializeField] private NewspaperSettlement settlement;
+        [Tooltip("Picture on the medicine card (last card of the list: gold paid for medicines during the day).")]
+        [SerializeField] private Sprite medicineCardIcon;
         private readonly List<NewspaperPatientRow> rows = new List<NewspaperPatientRow>();
+        private NewspaperPatientRow medicineCard;
         private TaskCompletionSource<bool> dismissal;
         private CancellationTokenSource presentation;
         private Vector2? patientListAnchorMax;
@@ -77,6 +80,10 @@ namespace DoctorHelp
                         rows.Add(row);
                         row.Bind(patient, portraits, list.viewport, animate);
                     }
+                    // Last card: the day's medicine bill (2026-12-03). Display only: it was paid when each medicine was given,
+                    // so it stays out of the settlement animation (rows) and of TOTAL EARN.
+                    medicineCard = Instantiate(rowPrefab, list.content, false);
+                    medicineCard.BindMedicine(result.TotalMedicineCost, medicineCardIcon);
                 }
                 PopupAnimation.Show(gameObject);
                 settlement.Configure(result, showSettlement);
@@ -158,6 +165,8 @@ namespace DoctorHelp
         {
             foreach (var row in rows) if (row != null) { row.gameObject.SetActive(false); Destroy(row.gameObject); }
             rows.Clear();
+            if (medicineCard != null) { medicineCard.gameObject.SetActive(false); Destroy(medicineCard.gameObject); }
+            medicineCard = null;
         }
         private void OnDisable() => presentation?.Cancel();
     }

@@ -92,6 +92,12 @@ namespace DoctorHelp
                 profile.dinnerStarterGranted = false;
                 profile.dinner = new DinnerEvening();
             }
+            if (profile.schemaVersion < 4)
+            {
+                // No historical streak can be inferred from a single saved stat value.
+                profile.playerStarvingDays = profile.playerCriticalDays = profile.wifeStarvingDays = profile.wifeCriticalDays = 0;
+                profile.playerDead = profile.wifeDead = false;
+            }
             profile.schemaVersion = PlayerProfileData.CurrentSchemaVersion;
         }
 

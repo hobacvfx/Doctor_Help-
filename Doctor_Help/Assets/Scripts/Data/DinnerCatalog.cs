@@ -154,6 +154,9 @@ namespace DoctorHelp
 
     public static class DinnerRules
     {
+        public static FamilySkin Appearance(bool dead, float hunger, float health) => dead ? FamilySkin.Ghost :
+            hunger < 2f ? FamilySkin.Starving : hunger < 5f ? FamilySkin.VeryHungry :
+            health < 2f ? FamilySkin.Critical : FamilySkin.Normal;
         public const float StatMin = 0f;
         public const float StatMax = 10f;
         public static float Clamp(float value) => Mathf.Clamp(value, StatMin, StatMax);

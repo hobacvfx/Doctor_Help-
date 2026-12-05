@@ -79,8 +79,45 @@ namespace DoctorHelp
         [SerializeField] private Button rewardConfirm;
         [SerializeField] private Sprite rewardIcon;
         [SerializeField] private string rewardLabel = "Electricity";
+        [Tooltip("Shown instead of the reward when a round ends with +0; the card is hidden and Claim reads closeLabel.")]
+        [SerializeField, TextArea(1, 3)] private string noGainMessage = "You are too slow, no electricity gain";
+        [SerializeField] private string closeLabel = "Close";
+        [Tooltip("Margin inside the card frame for the +0 notice, as a fraction of the frame size on each side.")]
+        [SerializeField, Range(0f, .3f)] private float noGainTextInset = .08f;
+        [Tooltip("After the day's last use is claimed: time for the electricity icons to land before the minigame closes.")]
+        [SerializeField, Min(0f)] private float closeWhenOutOfUsesSeconds = 1.2f;
 
         internal static MiniGeneratorMinigame Current { get; private set; }
+        // Read by the mini generator tutorial (PowerOutageIntro) to point at the machine; it never drives a round.
+        internal Camera GameCamera => gameCamera;
+        internal Collider2D LeftButtonArea => leftButton.hitArea;
+        internal Collider2D RightButtonArea => rightButton.hitArea;
+        internal SpriteRenderer PowerGauge => powerBar.well;
+        internal SpriteRenderer TimeGauge => timeBar.well;
+        internal Button ClaimButton => rewardConfirm;
+        internal RectTransform RewardPanel => rewardCard != null ? rewardCard.rectTransform.parent as RectTransform : null;
+        internal MiniGeneratorPhase Phase => session != null ? session.Phase : MiniGeneratorPhase.Idle;
+        // The finished round gave +0: the modal is the "too slow" notice and its button closes it.
+        internal bool NoGain { get; private set; }
+        // A new round may start: a use is left today, or the day 2 Mini Generator tutorial is running (its round is
+        // free and must always work). Read by the Use button while this object is still inactive.
+        internal bool CanStartRound => TutorialRunning ||
+            PlayerProfileService.Instance != null && PlayerProfileService.Instance.MiniGeneratorUsesLeft > 0;
+        private bool TutorialRunning
+        {
+            get
+            {
+                if (!tutorialSearched)
+                {
+                    tutorialSearched = true;
+                    foreach (var intro in FindObjectsByType<PowerOutageIntro>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (intro.gameObject.scene == gameObject.scene) { tutorial = intro; break; }
+                }
+                return tutorial != null && tutorial.IsRunning;
+            }
+        }
+        // A finished round's reward was claimed and its modal is gone (back to Idle).
+        internal event Action RewardClaimed;
 
         private readonly Dictionary<int, MachineButton> heldPointers = new Dictionary<int, MachineButton>();
         private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
@@ -93,8 +130,14 @@ namespace DoctorHelp
         private bool sceneCameraHidden, blockingWorld, focused = true, resyncClock = true;
         private double clock, lastRealtime;
         private Vector2Int screenSize;
-        private int shownPower = -1;
+        private float shownPower = -1f;
         private string shownTime;
+        private Text confirmCaption;
+        private string claimLabel;
+        private (Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)? rewardTextLayout;
+        private PowerOutageIntro tutorial;
+        private bool tutorialSearched, roundRecorded;
+        private float closeAt = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Current = null;
@@ -151,6 +194,7 @@ namespace DoctorHelp
 
             focused = Application.isFocused;
             resyncClock = true;
+            closeAt = -1f;
             ReleaseAll();
             powerBar.Invalidate();
             timeBar.Invalidate();
@@ -190,14 +234,16 @@ namespace DoctorHelp
             if (Current == this) Current = null;
         }
 
-        // Same rule as Dart: the scene's own HUD would draw over the machine. The FPS readout stays.
+        // Same rule as Dart: the scene's own HUD would draw over the machine. The FPS readout and the tutorial
+        // overlay (sorting 1100, it guides the player through this minigame) stay.
         private void HideSceneCanvases()
         {
             foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
             {
                 if (!canvas.isRootCanvas || !canvas.enabled || canvas.renderMode == RenderMode.WorldSpace ||
                     canvas.gameObject.scene != gameObject.scene || canvas.transform.IsChildOf(transform) ||
-                    canvas.GetComponentInChildren<FpsOverlay>(true) != null) continue;
+                    canvas.GetComponentInChildren<FpsOverlay>(true) != null ||
+                    canvas.GetComponentInChildren<TutorialOverlay>(true) != null) continue;
                 canvas.enabled = false;
                 hiddenCanvases.Add(canvas);
             }
@@ -208,6 +254,7 @@ namespace DoctorHelp
             if (screenSize.x != Screen.width || screenSize.y != Screen.height) Layout();
             if (settings != null && settings.gameObject.activeInHierarchy) ReleaseAll();
             SyncClock();
+            if (closeAt >= 0f && Time.unscaledTime >= closeAt) { Close(); return; }
             session.Advance(clock); // May end the round and open the reward modal.
             Refresh();
         }
@@ -241,6 +288,8 @@ namespace DoctorHelp
             if (!isActiveAndEnabled || !focused || session.Phase == MiniGeneratorPhase.Reward ||
                 settings != null && settings.gameObject.activeInHierarchy) return;
             if (heldPointers.ContainsKey(pointerId)) return; // Still the same physical press.
+            // No use left today: the machine no longer starts a round (the minigame is closing).
+            if (session.Phase == MiniGeneratorPhase.Idle && (closeAt >= 0f || !CanStartRound)) return;
             var button = ButtonAt(screen);
             if (button == null) return;
             heldPointers.Add(pointerId, button);
@@ -284,8 +333,9 @@ namespace DoctorHelp
 
         private bool CommitReward(int amount)
         {
-            if (profile == null || !profile.IsLoaded) return false;
-            profile.AddElectricity(amount); // Saved by the profile's own rules; never twice for a round.
+            // The electricity and the day's use are saved together by the profile's own rules; never twice for a round.
+            if (profile == null || !profile.TryFinishMiniGeneratorRound(amount, countUse: !TutorialRunning)) return false;
+            roundRecorded = true;
             // The bar keeps the old amount until the reward flies in from the popup (as in Dart).
             if (headbar != null) headbar.Hold(CurrencyKind.Electricity, amount);
             return true;
@@ -294,9 +344,49 @@ namespace DoctorHelp
         private void ShowReward()
         {
             ReleaseAll(); // A finger held from this round must not carry into the next one.
+            // A +0 round still uses up the day's play (CommitReward only runs for a positive reward).
+            if (!roundRecorded && profile != null) profile.TryFinishMiniGeneratorRound(0, countUse: !TutorialRunning);
+            roundRecorded = false;
+            int reward = session.RewardCredited ? session.Reward : 0;
+            NoGain = reward <= 0;
             if (rewardIcon != null) rewardCard.sprite = rewardIcon;
-            rewardText.text = $"+{(session.RewardCredited ? session.Reward : 0):N0} {rewardLabel}";
+            rewardCard.gameObject.SetActive(!NoGain);
+            PlaceRewardText(inCardFrame: NoGain);
+            rewardText.text = NoGain ? noGainMessage : $"+{reward:N0} {rewardLabel}";
+            if (confirmCaption == null && rewardConfirm != null)
+            {
+                confirmCaption = rewardConfirm.GetComponentInChildren<Text>(true);
+                if (confirmCaption != null) claimLabel = confirmCaption.text;
+            }
+            if (confirmCaption != null) confirmCaption.text = NoGain ? closeLabel : claimLabel;
             PopupAnimation.Show(rewardPopup);
+        }
+
+        // The card frame and the label plate are painted into the popup art (Popup_Reward.png), so the +0 notice is
+        // written large inside the empty card frame instead of on the small plate; the authored layout comes back
+        // for rounds with a reward.
+        private void PlaceRewardText(bool inCardFrame)
+        {
+            var text = rewardText.rectTransform;
+            if (!rewardTextLayout.HasValue)
+                rewardTextLayout = (text.anchorMin, text.anchorMax, text.offsetMin, text.offsetMax);
+            var layout = rewardTextLayout.Value;
+            var card = rewardCard.rectTransform;
+            if (inCardFrame && card.parent == text.parent)
+            {
+                Vector2 inset = (card.anchorMax - card.anchorMin) * noGainTextInset;
+                text.anchorMin = card.anchorMin + inset;
+                text.anchorMax = card.anchorMax - inset;
+                text.offsetMin = card.offsetMin;
+                text.offsetMax = card.offsetMax;
+            }
+            else
+            {
+                text.anchorMin = layout.anchorMin;
+                text.anchorMax = layout.anchorMax;
+                text.offsetMin = layout.offsetMin;
+                text.offsetMax = layout.offsetMax;
+            }
         }
 
         private async void ClaimReward()
@@ -317,19 +407,23 @@ namespace DoctorHelp
             ReleaseAll();
             resyncClock = true;
             Refresh();
+            RewardClaimed?.Invoke();
+            // The day's last use: close once the icons have landed. The tutorial closes the minigame itself.
+            if (isActiveAndEnabled && !CanStartRound) closeAt = Time.unscaledTime + closeWhenOutOfUsesSeconds;
         }
 
         private void Refresh()
         {
             var rulesInUse = session.Rules;
-            int power = session.Power;
+            float power = session.Power;
             powerBar.Show((float)(power - rulesInUse.minPower) / (rulesInUse.maxPower - rulesInUse.minPower));
             double remaining = session.RemainingSeconds(clock);
             timeBar.Show((float)(remaining / rulesInUse.roundSeconds));
             if (power != shownPower && powerValue != null)
             {
                 shownPower = power;
-                powerValue.text = $"{power} / {rulesInUse.maxPower}";
+                // Half points show as "12.5"; whole values stay "12".
+                powerValue.text = power.ToString("0.#", CultureInfo.InvariantCulture) + " / " + rulesInUse.maxPower;
             }
             // Rounded up so a running round never reads 0.0s before it has ended.
             string time = (Math.Ceiling(remaining * 10d - 1e-6) / 10d).ToString("0.0", CultureInfo.InvariantCulture) + "s";

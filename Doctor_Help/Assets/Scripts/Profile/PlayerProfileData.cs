@@ -61,7 +61,8 @@ namespace DoctorHelp
         public const float DefaultRating = 3f;
         public const float MaxRating = 5f;
         // 3 (2026-12-01): Dinner — Hunger/Health of the player and wife, Dinner supplies, the evening in progress.
-        internal const int CurrentSchemaVersion = 3;
+        // 4 (2026-12-02): independent starvation/critical streaks and persistent family ghost states.
+        internal const int CurrentSchemaVersion = 4;
         internal const int RockThrowDeathThreshold = 4;
         private const int LegacyRockThrowDeathThreshold = 11;
 
@@ -71,6 +72,8 @@ namespace DoctorHelp
         public float rating = DefaultRating;
         public int currentDay = 1;
         [UnityEngine.SerializeField] internal MainObjective mainObjective;
+        [UnityEngine.SerializeField] internal bool mainObjectiveReady;
+        [UnityEngine.SerializeField] internal int mainObjectiveEarned;
         [UnityEngine.SerializeField] internal WalterQuest walterQuest;
         public int diffProgress = 1;
         public int diffStreakDays;
@@ -89,6 +92,12 @@ namespace DoctorHelp
         public int dartsUsed;
         public int dartBonus;
         public int dartBalloonsPopped; // Bit per balloon reward index.
+        // Mini Generator rounds finished on miniGeneratorDay (2026-12-04); any other day starts with a full count.
+        // Missing in older saves = 0, so they start the day with every use available.
+        public int miniGeneratorDay;
+        public int miniGeneratorUses;
+        // The day's first round gave less than MiniGeneratorRetryBelow electricity: one extra use that day.
+        public bool miniGeneratorRetry;
         // Earned rewarded-ad spins survive app/scene interruptions until consumed.
         public int fortuneAdSpins;
         // Clean water and electricity behave like gold. Saves made before they existed start with the defaults.
@@ -108,6 +117,9 @@ namespace DoctorHelp
         public float playerHealth = DefaultFamilyStat;
         public float wifeHunger = DefaultFamilyStat;
         public float wifeHealth = DefaultFamilyStat;
+        // Independent consecutive mornings below 2; only the End day candidate advances these.
+        public int playerStarvingDays, playerCriticalDays, wifeStarvingDays, wifeCriticalDays;
+        public bool playerDead, wifeDead;
         // Dinner supplies by stable catalog ID; only positive quantities are stored.
         public List<DinnerItemStock> dinnerItems = new();
         // Illness (2026-12-01): Health only drops while ill. fullHealthDays counts days in a row that ended at full
@@ -120,6 +132,16 @@ namespace DoctorHelp
         internal static int NewIllnessSeed() => Guid.NewGuid().GetHashCode() | 1;
         // The starter supplies (catalog initialQuantity) are granted exactly once per profile.
         public bool dinnerStarterGranted;
+        // Day 1 opening cutscene at reception (2026-12-03) has played for this profile. Missing in older saves = false,
+        // but it only ever plays on day 1.
+        public bool firstDayIntroSeen;
+        // Day 4 dart booth cutscene + Dart tutorial in the Street (2026-12-03) has finished for this profile.
+        // Missing in older saves = false, but it only ever plays on day 4.
+        public bool dartTutorialSeen;
+        // Main quest tutorial in Player_Home (2026-12-04): day 1 objective + needle explanation, day 2 reward claim.
+        // Missing in older saves = false, but each part only ever plays on its own day (1, 2).
+        public bool mainQuestTutorialSeen;
+        public bool mainQuestClaimTutorialSeen;
         // Day N's evening between the report and End day; resumed after a restart.
         public DinnerEvening dinner = new();
         internal const float DefaultFamilyStat = 7f;
@@ -131,6 +153,18 @@ namespace DoctorHelp
         internal const int DartsPerDay = 3;
         internal const int DartBalloonCount = 4;
         internal int DartsLeft => dartDay == currentDay ? DartsPerDay + dartBonus - dartsUsed : DartsPerDay;
+        internal const int MiniGeneratorUsesPerDay = 1;
+        internal const int MiniGeneratorRetryBelow = 10;
+        internal int MiniGeneratorUsesLeft => miniGeneratorDay == currentDay
+            ? Math.Max(0, MiniGeneratorUsesPerDay + (miniGeneratorRetry ? 1 : 0) - miniGeneratorUses)
+            : MiniGeneratorUsesPerDay;
+        // Only the day's first round can earn the single extra use.
+        internal void UseMiniGenerator(int electricity)
+        {
+            if (miniGeneratorDay != currentDay) { miniGeneratorDay = currentDay; miniGeneratorUses = 0; miniGeneratorRetry = false; }
+            if (miniGeneratorUses == 0 && electricity < MiniGeneratorRetryBelow) miniGeneratorRetry = true;
+            miniGeneratorUses++;
+        }
         internal bool IsDartBalloonPopped(int reward) =>
             dartDay == currentDay && (dartBalloonsPopped & (1 << reward)) != 0;
 
@@ -157,6 +191,18 @@ namespace DoctorHelp
         }
         internal float Hunger(DinnerMember member) => member == DinnerMember.Player ? playerHunger : wifeHunger;
         internal float Health(DinnerMember member) => member == DinnerMember.Player ? playerHealth : wifeHealth;
+        public bool IsDead(DinnerMember member) => member == DinnerMember.Player ? playerDead : wifeDead;
+        public FamilySkin Skin(DinnerMember member) => DinnerRules.Appearance(IsDead(member), Hunger(member), Health(member));
+        internal void AdvanceFamilySurvival(DinnerMember member)
+        {
+            if (IsDead(member)) return;
+            int starving = Hunger(member) < 2f ? Math.Min(4, (member == DinnerMember.Player ? playerStarvingDays : wifeStarvingDays) + 1) : 0;
+            int critical = Health(member) < 2f ? Math.Min(4, (member == DinnerMember.Player ? playerCriticalDays : wifeCriticalDays) + 1) : 0;
+            if (member == DinnerMember.Player)
+            { playerStarvingDays = starving; playerCriticalDays = critical; playerDead = starving == 4 || critical == 4; }
+            else
+            { wifeStarvingDays = starving; wifeCriticalDays = critical; wifeDead = starving == 4 || critical == 4; }
+        }
         internal void SetHunger(DinnerMember member, float value)
         {
             if (member == DinnerMember.Player) playerHunger = DinnerRules.Clamp(value); else wifeHunger = DinnerRules.Clamp(value);
@@ -190,20 +236,26 @@ namespace DoctorHelp
             {
                 schemaVersion = schemaVersion, money = money, rating = rating, currentDay = currentDay,
                 clinicName = clinicName,
-                mainObjective = mainObjective,
+                mainObjective = mainObjective, mainObjectiveReady = mainObjectiveReady, mainObjectiveEarned = mainObjectiveEarned,
                 walterQuest = walterQuest,
                 diffProgress = diffProgress, diffStreakDays = diffStreakDays, diffStreakMistakeDay = diffStreakMistakeDay,
                 patientsKilled = patientsKilled, patientsSaved = patientsSaved, ghostNumber = ghostNumber,
                 rockThrowDeaths = rockThrowDeaths, rockThrowCleanDays = rockThrowCleanDays,
                 throwRock = throwRock, clean = clean, playSeconds = playSeconds,
                 dartDay = dartDay, dartsUsed = dartsUsed, dartBonus = dartBonus, dartBalloonsPopped = dartBalloonsPopped,
+                miniGeneratorDay = miniGeneratorDay, miniGeneratorUses = miniGeneratorUses, miniGeneratorRetry = miniGeneratorRetry,
                 fortuneAdSpins = fortuneAdSpins,
                 water = water, electricity = electricity, dirt = dirt, basementRepairsPaid = basementRepairsPaid,
                 nextBasementPlantId = nextBasementPlantId,
                 playerHunger = playerHunger, playerHealth = playerHealth, wifeHunger = wifeHunger, wifeHealth = wifeHealth,
+                playerStarvingDays = playerStarvingDays, playerCriticalDays = playerCriticalDays,
+                wifeStarvingDays = wifeStarvingDays, wifeCriticalDays = wifeCriticalDays,
+                playerDead = playerDead, wifeDead = wifeDead,
                 playerIll = playerIll, wifeIll = wifeIll, playerFullHealthDays = playerFullHealthDays,
                 wifeFullHealthDays = wifeFullHealthDays, illnessSeed = illnessSeed,
-                dinnerStarterGranted = dinnerStarterGranted, dinner = dinner?.Copy() ?? new DinnerEvening()
+                dinnerStarterGranted = dinnerStarterGranted, firstDayIntroSeen = firstDayIntroSeen, dartTutorialSeen = dartTutorialSeen,
+                mainQuestTutorialSeen = mainQuestTutorialSeen, mainQuestClaimTutorialSeen = mainQuestClaimTutorialSeen,
+                dinner = dinner?.Copy() ?? new DinnerEvening()
             };
             foreach (var stock in dinnerItems)
                 copy.dinnerItems.Add(new DinnerItemStock { itemId = stock.itemId, quantity = stock.quantity });
@@ -227,7 +279,9 @@ namespace DoctorHelp
         public bool IsValid()
         {
             if (schemaVersion != CurrentSchemaVersion || currentDay < 1 || patientsKilled < 0 ||
-                mainObjective < MainObjective.ClearFirstDay || mainObjective > MainObjective.Completed ||
+                mainObjective < MainObjective.Q001 || mainObjective > MainObjective.Completed ||
+                mainObjectiveEarned < 0 || mainObjectiveEarned > MainObjectives.Target(mainObjective) ||
+                (mainObjective == MainObjective.Completed && mainObjectiveReady) ||
                 !walterQuest.IsValid(currentDay) ||
                 diffProgress < 1 || diffProgress > DifficultyProfile.MaxPlayerDifficulty ||
                 diffStreakDays < 0 || diffStreakDays >= currentDay || diffStreakMistakeDay < 0 ||
@@ -241,12 +295,17 @@ namespace DoctorHelp
                 !(playSeconds >= 0d) || double.IsInfinity(playSeconds) ||
                 fortuneAdSpins < 0 || dartDay < 0 || dartDay > currentDay || dartsUsed < 0 || dartBonus < 0 || dartBonus > int.MaxValue - DartsPerDay || dartsUsed > (long)DartsPerDay + dartBonus ||
                 dartBalloonsPopped < 0 || dartBalloonsPopped >= 1 << DartBalloonCount ||
+                miniGeneratorDay < 0 || miniGeneratorDay > currentDay || miniGeneratorUses < 0 ||
                 water < 0 || electricity < 0 || !(dirt >= 0f && dirt <= MaxDirt) || basementRepairsPaid < 0 ||
                 basementPlants == null || nextBasementPlantId < 1 ||
                 !DinnerRules.IsValidStat(playerHunger) || !DinnerRules.IsValidStat(playerHealth) ||
                 !DinnerRules.IsValidStat(wifeHunger) || !DinnerRules.IsValidStat(wifeHealth) ||
                 dinnerItems == null || dinner == null || !dinner.IsValid(currentDay) ||
-                playerFullHealthDays < 0 || wifeFullHealthDays < 0) return false;
+                playerFullHealthDays < 0 || wifeFullHealthDays < 0 ||
+                playerStarvingDays < 0 || playerStarvingDays > 4 || playerCriticalDays < 0 || playerCriticalDays > 4 ||
+                wifeStarvingDays < 0 || wifeStarvingDays > 4 || wifeCriticalDays < 0 || wifeCriticalDays > 4 ||
+                (!playerDead && (playerStarvingDays == 4 || playerCriticalDays == 4)) ||
+                (!wifeDead && (wifeStarvingDays == 4 || wifeCriticalDays == 4))) return false;
             var dinnerIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var stock in dinnerItems)
                 if (stock == null || string.IsNullOrWhiteSpace(stock.itemId) || stock.quantity < 1 ||

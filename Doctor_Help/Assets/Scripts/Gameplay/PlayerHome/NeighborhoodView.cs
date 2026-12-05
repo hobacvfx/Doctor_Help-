@@ -23,6 +23,7 @@ namespace DoctorHelp
         [SerializeField] private PlayerHomeCameraFollow cameraFollow;
         [SerializeField] private Transform entrance;
         [SerializeField] private DeskActionButton receptionistUpgrade;
+        [SerializeField] private MiniGeneratorEntrance miniGenerator;
         public event Action<string> TravelRequested;
         public bool IsConfigured => isActiveAndEnabled && player != null && cameraFollow != null && entrance != null &&
             doors != null && doors.Length > 0 &&
@@ -45,7 +46,8 @@ namespace DoctorHelp
             var guide = GetComponentInChildren<FirstDayGuide>();
             if (guide == null) guide = Instantiate(prefab, transform);
             var routeHome = DoorTo(nameof(GameScene.Player_Home)) ?? DoorTo("Street");
-            guide.Configure(player, target, receptionistUpgrade != null ? receptionistUpgrade : routeHome);
+            guide.Configure(player, target, receptionistUpgrade != null ? receptionistUpgrade : routeHome,
+                miniGenerator != null ? miniGenerator.ActionButton : routeHome);
         }
 
         private void OnEnable()

@@ -16,6 +16,21 @@ namespace DoctorHelp
             public Sprite Sprite => sprite;
         }
 
+        [Serializable]
+        public sealed class DiseaseIllustration
+        {
+            public string sicknessId;
+            public Sprite sprite;
+        }
+        [SerializeField] private AllSickness diseaseSource;
+        [SerializeField] private List<DiseaseIllustration> diseaseIllustrations = new List<DiseaseIllustration>();
+        // Disease-level art avoids applying a virus emblem to every disease that shares fever.
+        public Sprite FindDisease(string id)
+        {
+            foreach (var item in diseaseIllustrations)
+                if (item != null && item.sicknessId == id) return item.sprite;
+            return null;
+        }
         [SerializeField] private SymptomProfile source;
         [SerializeField] private List<Illustration> illustrations = new List<Illustration>();
         public SymptomProfile Source => source;
@@ -33,6 +48,11 @@ namespace DoctorHelp
         {
             if (source == null || source != expected)
                 throw new InvalidOperationException("Casebook illustrations must reference the disease catalogue's SymptomProfile.");
+            var diseaseIds = new HashSet<string>();
+            foreach (var item in diseaseIllustrations)
+                if (item == null || diseaseSource == null || diseaseSource.Find(item.sicknessId) == null ||
+                    item.sprite == null || !diseaseIds.Add(item.sicknessId))
+                    throw new InvalidOperationException("Casebook disease art has a missing sprite or invalid/duplicate disease ID.");
             var ids = new HashSet<string>();
             foreach (var item in illustrations)
                 if (item == null || source.Find(item.SymptomId) == null || !ids.Add(item.SymptomId))
